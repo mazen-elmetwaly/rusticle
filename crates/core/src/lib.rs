@@ -14,4 +14,5 @@ pub mod keys;
 pub mod presets;
 pub mod render;
 pub mod sharecode;
+pub mod simple;
 pub mod switcher;

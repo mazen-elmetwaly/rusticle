@@ -12,7 +12,7 @@ pub const HIDDEN_PROFILE: &str = "__hidden__";
 
 /// An sRGB colour with straight (not premultiplied) alpha.
 /// Serialized as `"#RRGGBBAA"`; `"#RRGGBB"` is accepted and means opaque.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct Color {
     pub r: u8,
