@@ -47,6 +47,7 @@ A lightweight crosshair overlay for Windows, written in Rust. Linux support come
 ### UI decision (final)
 - **The settings window is egui (eframe).** It's native, light, and fast to build in Rust. All other UI styles are cancelled.
 - The **tray icon** is only a launcher: Show/Hide crosshair, Open Settings, Quit. It is not a second settings UI.
+- **Simple first (added 2026-12-17 after user testing).** Settings opens on one simple page a 10-year-old can use: Crosshair ON/OFF, pick a preset tile, 8 colours, Small/Medium/Big, and two switches (weapon slots, small dot while aiming). Everything else is behind "More settings ›". Design: `docs/superpowers/specs/2026-12-17-simple-settings-design.md`.
 
 ---
 
@@ -119,6 +120,7 @@ Guides don't give exact numbers, so the values below are our own starting points
 - `4`, `5` → `dot_classic`
 - `F` (pickaxe) → `__hidden__`
 - Hide-while-aiming default for the Fortnite rule: **off**. Instead, right-click swaps to `dot_micro` (an "Aim action: switch profile while held" option), so you still have a center reference when aiming down sights.
+- **Changed 2026-12-17:** on a new install the Fortnite rule and the aim action start **switched off**, so the crosshair you pick is always the one you see. The simple page turns each on with one switch (the mapping above is what you get). Existing config files keep their settings.
 
 Each preset needs a unit test that renders it and checks it fits in a 64×64 box at 100% scale.
 
@@ -389,6 +391,12 @@ Claude Code: do one phase at a time. Don't start the next phase until every ✅ 
 - [x] Tabs: Designer (live preview), Profiles (preset library with thumbnails, share codes), Games (rules, "press a key to bind"), General (display mode, aim action, capture, autostart, hotkeys, monitor)
 - [x] Atomic save + signal the overlay
 - ✅ Every feature in §4 is toggleable from the UI; closing settings keeps the overlay under 10 MB
+
+### Phase 5b: Simple settings page + logo (added after Phase 7 user testing)
+- [x] `core::simple`: looks (preset × 8 colours × Small/Medium/Big), detection, targets (Main, slots 1–5, Pickaxe), slot and aim switches, `show_crosshair`
+- [x] Simple page first; old tabs behind "More settings ›"; overlay obeys the ON/OFF switch
+- [x] App logo: exe icon (rc.exe via build.rs, no new crate), window and tray icon
+- ✅ A 10-year-old can change the crosshair, its colour and size, and turn weapon slots on/off without help
 
 ### Phase 6: Robustness
 - [x] Multi-monitor, DPI and display changes; topmost keep-alive; exclude-from-capture; autostart; rotating log file
