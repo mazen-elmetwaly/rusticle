@@ -1,0 +1,15 @@
+# Package is `rusticle-core`, not `core`: a crate named `core` would clash
+# with Rust's built-in `core` library. The folder stays `crates/core` (PLAN.md §6).
+[package]
+name = "rusticle-core"
+description = "Platform-independent logic for Rusticle: config, rendering, presets, share codes, switcher."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+
+[lints]
+workspace = true
