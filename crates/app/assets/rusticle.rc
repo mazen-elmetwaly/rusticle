@@ -1,0 +1,3 @@
+// App icon (Explorer, desktop shortcut, taskbar). build.rs compiles this
+// with the Windows SDK's rc.exe. ID 1 is also loaded for the tray icon.
+1 ICON "rusticle.ico"

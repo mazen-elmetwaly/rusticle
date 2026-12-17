@@ -127,6 +127,16 @@ fn system_fonts() -> anyhow::Result<egui::FontDefinitions> {
 }
 
 fn window_icon() -> Option<egui::IconData> {
+    match render::decode_png(crate::logo::PNG) {
+        Ok(img) => {
+            return Some(egui::IconData {
+                rgba: img.rgba,
+                width: img.width,
+                height: img.height,
+            });
+        }
+        Err(e) => log::warn!("logo not decoded: {e}"),
+    }
     let profile = presets::by_id("cross_static")?.profile;
     let r = render::render(&profile, 2.0, None).ok()?;
     Some(egui::IconData {

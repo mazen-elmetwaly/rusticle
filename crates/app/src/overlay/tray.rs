@@ -137,8 +137,14 @@ fn copy_wide(dst: &mut [u16], text: &str) {
     }
 }
 
-/// The tray icon is the Static Cross preset, drawn by our own renderer.
+/// The app logo from the exe's resources (no decoding, so it costs the
+/// overlay nothing). Falls back to the Static Cross preset, drawn by our own
+/// renderer, when the exe was built without the icon.
 fn app_icon() -> anyhow::Result<Icon> {
+    match Icon::from_resource(crate::logo::ICON_RESOURCE, None) {
+        Ok(icon) => return Ok(icon),
+        Err(e) => log::warn!("app icon resource not loaded: {e}"),
+    }
     let profile = presets::by_id("cross_static")
         .context("cross_static preset missing")?
         .profile;

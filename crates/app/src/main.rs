@@ -7,6 +7,7 @@
 
 mod config_file;
 mod logger;
+mod logo;
 mod overlay;
 mod settings;
 
