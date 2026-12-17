@@ -1,0 +1,2 @@
+# Vendored skills: keep bytes exactly as upstream (bash scripts need LF).
+.claude/skills/** -text
