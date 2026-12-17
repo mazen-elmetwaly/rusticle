@@ -395,9 +395,9 @@ Claude Code: do one phase at a time. Don't start the next phase until every ✅ 
 - ✅ Changing resolution or unplugging a monitor re-centers correctly; with capture exclusion on, OBS doesn't show the crosshair
 
 ### Phase 7: Fullscreen Checker (display mode A in Fullscreen)
-- [ ] `fullscreen.rs`: read global FSO + per-exe compatibility flags (HKCU + HKLM), find Fortnite's folder
-- [ ] Checker UI in Settings → General with green/red items, "Fix" (confirm dialog, backup, elevated `--fix-fullscreen` for HKLM), "Undo"
-- [ ] Exclusive-fullscreen warning via `SHQueryUserNotificationState` (once per session)
+- [x] `fullscreen.rs`: read global FSO + per-exe compatibility flags (HKCU + HKLM), find Fortnite's folder
+- [x] Checker UI in Settings → General with green/red items, "Fix" (confirm dialog, backup, elevated `--fix-fullscreen` for HKLM), "Undo"
+- [x] Exclusive-fullscreen warning via `SHQueryUserNotificationState` (once per session)
 - ✅ Test matrix in Fortnite **Fullscreen** with DX11, DX12 and Performance mode: crosshair visible with Windows defaults; after enabling "Disable fullscreen optimizations" on the exe, the Checker shows red, and "Fix" makes the crosshair visible again after a Fortnite restart. Record results in README.
 
 ### Phase 8: Game Bar widget (display mode B)

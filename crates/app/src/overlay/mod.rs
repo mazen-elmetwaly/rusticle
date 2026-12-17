@@ -8,6 +8,7 @@
 mod autostart;
 pub mod dialogs;
 mod foreground;
+pub mod fullscreen;
 mod input;
 pub mod instance;
 pub mod monitor;
@@ -35,6 +36,9 @@ const RELOAD_DEBOUNCE: Duration = Duration::from_millis(200);
 /// Resolution / DPI / monitor changes arrive as a burst of messages; redraw
 /// once the burst is over.
 const DISPLAY_DEBOUNCE: Duration = Duration::from_millis(300);
+/// A game often switches to exclusive fullscreen a moment after it gets
+/// focus, so the fullscreen check runs once more this long after focus.
+const FULLSCREEN_RECHECK: Duration = Duration::from_secs(5);
 
 /// Runs overlay mode until Quit. `_instance` keeps the single-instance
 /// mutex held for as long as the overlay runs.
@@ -72,6 +76,8 @@ pub fn run(_instance: instance::InstanceGuard) -> anyhow::Result<()> {
         user_visible: true,
         monitor: None,
         notified: None,
+        fullscreen_warned: false,
+        fullscreen_recheck: None,
         data_dir,
         config,
     };
@@ -117,6 +123,10 @@ pub fn run(_instance: instance::InstanceGuard) -> anyhow::Result<()> {
                     display_due = None;
                     overlay.on_display_change();
                 }
+                if overlay.fullscreen_recheck.is_some_and(|d| d <= now) {
+                    overlay.fullscreen_recheck = None;
+                    overlay.check_exclusive_fullscreen();
+                }
             }
             window::Wake::App {
                 msg: window::WM_APP_DISPLAY,
@@ -129,7 +139,10 @@ pub fn run(_instance: instance::InstanceGuard) -> anyhow::Result<()> {
             } => overlay.on_app_message(msg, wparam, lparam),
             window::Wake::MessagesHandled => overlay.on_tray(),
         }
-        *deadline = [reload_due, display_due].into_iter().flatten().min();
+        *deadline = [reload_due, display_due, overlay.fullscreen_recheck]
+            .into_iter()
+            .flatten()
+            .min();
     })
     .context("message loop")
 }
@@ -163,6 +176,10 @@ struct Overlay {
     monitor: Option<monitor::Monitor>,
     /// Last config problem shown as a notification (shown once until fixed).
     notified: Option<String>,
+    /// The exclusive-fullscreen warning is shown once per session.
+    fullscreen_warned: bool,
+    /// One delayed re-check after a game gets focus.
+    fullscreen_recheck: Option<Instant>,
     data_dir: PathBuf,
     config: Config,
 }
@@ -173,6 +190,13 @@ impl Overlay {
             self.foreground_exe = self.exe_lookup.exe_for_window(wparam);
             if self.switcher.on_foreground(self.foreground_exe.as_deref()) {
                 self.apply(false);
+            }
+            self.fullscreen_recheck = None;
+            if !self.fullscreen_warned && self.game_focused() {
+                self.check_exclusive_fullscreen();
+                if !self.fullscreen_warned {
+                    self.fullscreen_recheck = Some(Instant::now() + FULLSCREEN_RECHECK);
+                }
             }
             return;
         }
@@ -319,6 +343,36 @@ impl Overlay {
             "Rusticle: config.toml has a problem",
             &format!("{what} {reason}"),
         );
+    }
+
+    /// True if the focused window belongs to an enabled game rule's exe.
+    fn game_focused(&self) -> bool {
+        let Some(exe) = self.foreground_exe.as_deref() else {
+            return false;
+        };
+        self.config
+            .game_rules
+            .iter()
+            .filter(|r| r.enabled)
+            .flat_map(|r| &r.exes)
+            .any(|e| e.eq_ignore_ascii_case(exe))
+    }
+
+    /// PLAN.md §4.6: a game in true exclusive fullscreen hides normal
+    /// overlays. Warn once per session, while that game is focused.
+    fn check_exclusive_fullscreen(&mut self) {
+        if self.fullscreen_warned || !self.game_focused() {
+            return;
+        }
+        if fullscreen::exclusive_fullscreen_running() {
+            self.fullscreen_warned = true;
+            log::warn!("game is in exclusive fullscreen; overlay may be hidden");
+            self.tray.notify(
+                "Crosshair may be hidden",
+                "The game is in exclusive fullscreen. Run the Fullscreen Checker 
+                 (Settings → General), or switch to Game Bar mode.",
+            );
+        }
     }
 
     /// Re-centres and redraws after a resolution, DPI or monitor change,

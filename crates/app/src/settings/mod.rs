@@ -5,6 +5,7 @@
 //! after you make it, and the overlay is woken through the named reload event,
 //! so edits show up on screen live.
 
+mod checker;
 #[cfg(debug_assertions)]
 mod debug_shots;
 mod designer;
@@ -49,6 +50,11 @@ pub fn run() -> anyhow::Result<()> {
         .with_title(TITLE)
         .with_inner_size([860.0, 620.0])
         .with_min_inner_size([680.0, 460.0]);
+    // Debug screenshot runs use a tall window so whole tabs fit in one image.
+    #[cfg(debug_assertions)]
+    if std::env::var_os("RUSTICLE_SHOT_DIR").is_some() {
+        viewport = viewport.with_inner_size([860.0, 1150.0]);
+    }
     if let Some(icon) = window_icon() {
         viewport = viewport.with_icon(icon);
     }
@@ -179,6 +185,7 @@ pub struct SettingsApp {
     previews: preview::Previews,
     designer: designer::State,
     profiles: profiles::State,
+    checker: checker::State,
     picker: Option<Picker>,
     notice: Option<Notice>,
     /// Why the current edits can't be saved (validation error).
@@ -213,6 +220,7 @@ impl SettingsApp {
             capture: keybind::Capture::default(),
             designer: designer::State::default(),
             profiles: profiles::State::default(),
+            checker: checker::State::default(),
             picker: None,
             notice,
             problem: None,
@@ -368,6 +376,10 @@ impl eframe::App for SettingsApp {
         #[cfg(debug_assertions)]
         if let Some(tab) = self.shots.step(&ctx) {
             self.tab = tab;
+        }
+        #[cfg(debug_assertions)]
+        if self.shots.take_check() {
+            checker::refresh(self);
         }
         #[cfg(debug_assertions)]
         if let Some(radius) = self.shots.take_edit()

@@ -19,6 +19,8 @@ pub struct Shots {
     /// `RUSTICLE_SHOT_EDIT=<radius>`: set the selected profile's dot radius once,
     /// to exercise autosave + overlay reload without a mouse.
     edit: Option<u32>,
+    /// `RUSTICLE_SHOT_CHECK`: run the Fullscreen Checker (read-only) once.
+    check: bool,
 }
 
 impl Shots {
@@ -29,7 +31,13 @@ impl Shots {
             edit: std::env::var("RUSTICLE_SHOT_EDIT")
                 .ok()
                 .and_then(|v| v.parse().ok()),
+            check: std::env::var_os("RUSTICLE_SHOT_CHECK").is_some(),
         }
+    }
+
+    /// Whether to run the checker, once.
+    pub fn take_check(&mut self) -> bool {
+        std::mem::take(&mut self.check)
     }
 
     /// The scripted dot radius, once.

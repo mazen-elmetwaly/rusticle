@@ -19,6 +19,16 @@ fn main() {
 }
 
 fn run() -> anyhow::Result<()> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    // Elevated Fullscreen Checker helper (PLAN.md §4.6): does one registry
+    // job for HKLM and exits.
+    if args
+        .first()
+        .is_some_and(|a| a == overlay::fullscreen::FIX_ARG || a == overlay::fullscreen::UNDO_ARG)
+    {
+        start_logging("fullscreen-helper");
+        std::process::exit(overlay::fullscreen::elevated_main(&args));
+    }
     let settings_mode = std::env::args_os().skip(1).any(|a| a == "--settings");
     start_logging(if settings_mode {
         "settings"

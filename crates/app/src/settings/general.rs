@@ -19,6 +19,8 @@ pub fn show(app: &mut SettingsApp, ui: &mut egui::Ui) {
             hotkeys(app, ui);
             ui.separator();
             display(app, ui);
+            ui.separator();
+            super::checker::show(app, ui);
         });
 }
 

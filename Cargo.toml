@@ -96,3 +96,35 @@ opt-level = "s"
 opt-level = "s"
 [profile.release.package.polycool]
 opt-level = "s"
+
+# Load-time only (config parsing, PNG decoding, share codes): size over speed.
+[profile.release.package.toml]
+opt-level = "s"
+[profile.release.package.toml_parser]
+opt-level = "s"
+[profile.release.package.toml_writer]
+opt-level = "s"
+[profile.release.package.toml_datetime]
+opt-level = "s"
+[profile.release.package.winnow]
+opt-level = "s"
+[profile.release.package.serde_spanned]
+opt-level = "s"
+[profile.release.package.png]
+opt-level = "s"
+[profile.release.package.fdeflate]
+opt-level = "s"
+[profile.release.package.miniz_oxide]
+opt-level = "s"
+[profile.release.package.postcard]
+opt-level = "s"
+[profile.release.package.base64]
+opt-level = "s"
+[profile.release.package.flate2]
+opt-level = "s"
+[profile.release.package.crc32fast]
+opt-level = "s"
+# core: config, presets, share codes and the renderer, which runs only at
+# startup and on reload (a few small bitmaps), never per frame.
+[profile.release.package.rusticle-core]
+opt-level = "s"

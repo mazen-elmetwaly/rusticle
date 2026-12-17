@@ -8,6 +8,7 @@
 pub mod config;
 pub mod display;
 pub mod edit;
+pub mod fullscreen;
 pub mod hotkeys;
 pub mod keys;
 pub mod presets;
