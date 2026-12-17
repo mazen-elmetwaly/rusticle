@@ -61,11 +61,12 @@ pub fn run(_instance: instance::InstanceGuard) -> anyhow::Result<()> {
     let mut exe_lookup = foreground::ExeLookup::default();
     let foreground_exe = exe_lookup.exe_for_window(foreground::current_window().0 as usize);
 
+    let show = config.show_crosshair;
     let mut overlay = Overlay {
         keyboard_hook: Some(input::install_keyboard()?),
         mouse_hook: None,
         _foreground_hook: foreground::install()?,
-        tray: tray::Tray::new(true)?,
+        tray: tray::Tray::new(show)?,
         cache: HashMap::new(),
         window,
         hotkeys: HotkeyMatcher::new(&config.hotkeys),
@@ -73,7 +74,7 @@ pub fn run(_instance: instance::InstanceGuard) -> anyhow::Result<()> {
         exe_lookup,
         foreground_exe,
         applied: None,
-        user_visible: true,
+        user_visible: show,
         monitor: None,
         notified: None,
         fullscreen_warned: false,
@@ -169,7 +170,8 @@ struct Overlay {
     foreground_exe: Option<String>,
     /// What is on screen now (None = nothing applied yet).
     applied: Option<Shown>,
-    /// The user's show/hide choice (tray / F8), independent of the switcher.
+    /// The user's show/hide choice (settings switch, tray, F8), independent
+    /// of the switcher.
     user_visible: bool,
     /// The monitor the cache was drawn for; a display change that leaves it
     /// the same (same bounds and scale) needs no redraw.
@@ -288,6 +290,12 @@ impl Overlay {
                 self.notified = None;
                 let previous = std::mem::replace(&mut self.config, config);
                 self.apply_system_settings(Some(&previous));
+                // The settings ON/OFF switch; F8 and the tray still toggle
+                // at runtime without touching the file.
+                if previous.show_crosshair != self.config.show_crosshair {
+                    self.user_visible = self.config.show_crosshair;
+                    self.tray.set_visible(self.user_visible);
+                }
                 self.hotkeys = HotkeyMatcher::new(&self.config.hotkeys);
                 self.switcher = Switcher::new(&self.config);
                 self.switcher.on_foreground(self.foreground_exe.as_deref());
