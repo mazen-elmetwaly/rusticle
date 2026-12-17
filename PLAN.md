@@ -386,8 +386,8 @@ Claude Code: do one phase at a time. Don't start the next phase until every ✅ 
 - ✅ In Fortnite (or a test exe renamed to match), keys 1–5 switch crosshairs instantly; right-click swaps to the ADS dot (or hides, if set); nothing happens when another app is focused
 
 ### Phase 5: Settings app (egui)
-- [ ] Tabs: Designer (live preview), Profiles (preset library with thumbnails, share codes), Games (rules, "press a key to bind"), General (display mode, aim action, capture, autostart, hotkeys, monitor)
-- [ ] Atomic save + signal the overlay
+- [x] Tabs: Designer (live preview), Profiles (preset library with thumbnails, share codes), Games (rules, "press a key to bind"), General (display mode, aim action, capture, autostart, hotkeys, monitor)
+- [x] Atomic save + signal the overlay
 - ✅ Every feature in §4 is toggleable from the UI; closing settings keeps the overlay under 10 MB
 
 ### Phase 6: Robustness

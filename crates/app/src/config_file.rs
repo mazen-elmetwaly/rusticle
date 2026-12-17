@@ -100,9 +100,79 @@ pub fn image_path(data_dir: &Path, profile: &Profile) -> PathBuf {
     }
 }
 
+/// Copies a PNG into `images\` (PLAN.md §4.1) and returns the file name to
+/// store in the profile. The file must be a PNG the renderer can read. If a
+/// different file with the same name exists, ` (2)`, ` (3)`, ... is added;
+/// an identical file is reused.
+pub fn import_image(data_dir: &Path, src: &Path) -> anyhow::Result<String> {
+    let bytes = std::fs::read(src).with_context(|| format!("read {}", src.display()))?;
+    rusticle_core::render::decode_png(&bytes)
+        .with_context(|| format!("{} is not a usable PNG", src.display()))?;
+    let dir = images_dir(data_dir);
+    std::fs::create_dir_all(&dir).with_context(|| format!("create {}", dir.display()))?;
+    let stem = src
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| "image".to_owned());
+    for n in 1..1000 {
+        let name = if n == 1 {
+            format!("{stem}.png")
+        } else {
+            format!("{stem} ({n}).png")
+        };
+        let dest = dir.join(&name);
+        match std::fs::read(&dest) {
+            Ok(existing) if existing == bytes => return Ok(name),
+            Ok(_) => continue,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                std::fs::write(&dest, &bytes)
+                    .with_context(|| format!("write {}", dest.display()))?;
+                return Ok(name);
+            }
+            Err(e) => return Err(e).with_context(|| format!("read {}", dest.display())),
+        }
+    }
+    anyhow::bail!("too many images named {stem:?}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A valid 1x1 PNG with the given red value.
+    fn png(red: u8) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut enc = png::Encoder::new(&mut out, 1, 1);
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        let mut w = enc.write_header().expect("header");
+        w.write_image_data(&[red, 0, 0, 255]).expect("data");
+        drop(w);
+        out
+    }
+
+    #[test]
+    fn import_copies_reuses_and_renames() {
+        let dir = temp_dir("import");
+        let src_dir = dir.join("src");
+        std::fs::create_dir_all(&src_dir).expect("mkdir");
+        let a = src_dir.join("cross.png");
+        std::fs::write(&a, png(1)).expect("write");
+        assert_eq!(import_image(&dir, &a).expect("import"), "cross.png");
+        assert_eq!(import_image(&dir, &a).expect("same file"), "cross.png");
+        std::fs::write(&a, png(2)).expect("write");
+        assert_eq!(import_image(&dir, &a).expect("changed"), "cross (2).png");
+        assert_eq!(
+            std::fs::read(images_dir(&dir).join("cross (2).png")).expect("copied"),
+            png(2)
+        );
+        let bad = src_dir.join("bad.png");
+        std::fs::write(&bad, b"not a png").expect("write");
+        assert!(import_image(&dir, &bad).is_err());
+        assert!(!images_dir(&dir).join("bad.png").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     fn temp_dir(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("rusticle-test-{name}-{}", std::process::id()));

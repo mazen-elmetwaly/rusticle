@@ -5,11 +5,12 @@
 //! There is no render loop: every profile is rasterized once into a cached
 //! bitmap; a weapon switch only calls `UpdateLayeredWindow`.
 
+pub mod dialogs;
 mod foreground;
 mod input;
 pub mod instance;
-mod monitor;
-mod reload;
+pub mod monitor;
+pub mod reload;
 mod tray;
 mod window;
 
@@ -25,7 +26,7 @@ use rusticle_core::switcher::{Shown, Switcher};
 
 use crate::config_file::{self, Loaded};
 
-pub use window::{show_error, show_info};
+pub use window::show_error;
 
 /// Hand edits often arrive as several writes; wait this long after the last
 /// change notification before re-reading the file.

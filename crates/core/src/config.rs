@@ -486,6 +486,13 @@ impl Config {
     }
 }
 
+impl Profile {
+    /// Checks this profile's own fields (name, ranges, image).
+    pub fn validate(&self) -> Result<(), ConfigError> {
+        validate_profile(self).map_err(invalid)
+    }
+}
+
 fn invalid(msg: String) -> ConfigError {
     ConfigError::Invalid(msg)
 }

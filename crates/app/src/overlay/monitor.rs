@@ -1,11 +1,14 @@
 //! Monitor lookup, DPI scale and centring.
 
 use rusticle_core::render::SCALE_RANGE;
-use windows::Win32::Foundation::{POINT, RECT};
+use windows::Win32::Foundation::{LPARAM, POINT, RECT};
 use windows::Win32::Graphics::Gdi::{
-    GetMonitorInfoW, HMONITOR, MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromPoint,
+    EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITOR_DEFAULTTOPRIMARY, MONITORINFO,
+    MONITORINFOEXW, MonitorFromPoint,
 };
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
+use windows::Win32::UI::WindowsAndMessaging::MONITORINFOF_PRIMARY;
+use windows::core::BOOL;
 
 /// A monitor's full bounds (physical pixels) and its DPI scale (1.0 = 96 DPI).
 pub struct Monitor {
@@ -30,6 +33,64 @@ pub fn primary() -> anyhow::Result<Monitor> {
     Ok(Monitor {
         rect: info.rcMonitor,
         scale: dpi_scale(monitor),
+    })
+}
+
+/// One entry of the settings window's monitor list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MonitorEntry {
+    /// GDI device name such as `\\.\DISPLAY1`; stored in `config.monitor`.
+    pub device: String,
+    pub width: i32,
+    pub height: i32,
+    pub primary: bool,
+}
+
+/// All monitors attached to the desktop, in system order.
+pub fn list() -> Vec<MonitorEntry> {
+    let mut found: Vec<HMONITOR> = Vec::new();
+    // SAFETY: the callback only runs during this call and receives a pointer
+    // to `found`, which is alive and not otherwise borrowed meanwhile.
+    let _ = unsafe {
+        EnumDisplayMonitors(
+            None,
+            None,
+            Some(collect_monitor),
+            LPARAM(&raw mut found as isize),
+        )
+    };
+    found.into_iter().filter_map(entry).collect()
+}
+
+unsafe extern "system" fn collect_monitor(
+    monitor: HMONITOR,
+    _dc: HDC,
+    _rect: *mut RECT,
+    data: LPARAM,
+) -> BOOL {
+    // SAFETY: `data` is the `&mut Vec<HMONITOR>` passed by `list`, valid for
+    // the duration of EnumDisplayMonitors and used by nothing else meanwhile.
+    let found = unsafe { &mut *(data.0 as *mut Vec<HMONITOR>) };
+    found.push(monitor);
+    true.into()
+}
+
+fn entry(monitor: HMONITOR) -> Option<MonitorEntry> {
+    let mut info = MONITORINFOEXW::default();
+    info.monitorInfo.cbSize = u32::try_from(size_of::<MONITORINFOEXW>()).ok()?;
+    // SAFETY: `info` is a writable MONITORINFOEXW whose cbSize tells the API
+    // it may fill the device name; it lives for the whole call.
+    let ok = unsafe { GetMonitorInfoW(monitor, (&raw mut info).cast::<MONITORINFO>()) };
+    if !ok.as_bool() {
+        return None;
+    }
+    let len = info.szDevice.iter().position(|&c| c == 0).unwrap_or(32);
+    let r = info.monitorInfo.rcMonitor;
+    Some(MonitorEntry {
+        device: String::from_utf16_lossy(&info.szDevice[..len]),
+        width: r.right - r.left,
+        height: r.bottom - r.top,
+        primary: info.monitorInfo.dwFlags & MONITORINFOF_PRIMARY != 0,
     })
 }
 

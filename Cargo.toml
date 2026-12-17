@@ -5,7 +5,7 @@ members = ["crates/core", "crates/app"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.92"
+rust-version = "1.95"
 license = "MIT"
 
 [workspace.lints.rust]
@@ -24,3 +24,75 @@ codegen-units = 1
 panic = "abort"
 strip = true
 debug = false
+
+# Settings-only GUI crates (egui and friends): optimize for size. The settings
+# window is light work, and this keeps the exe under 5 MB (PLAN.md §1). The
+# overlay's code (windows, tiny-skia, tray) stays at opt-level 3.
+[profile.release.package.eframe]
+opt-level = "s"
+[profile.release.package.egui]
+opt-level = "s"
+[profile.release.package.epaint]
+opt-level = "s"
+[profile.release.package.emath]
+opt-level = "s"
+[profile.release.package.ecolor]
+opt-level = "s"
+[profile.release.package.egui_glow]
+opt-level = "s"
+[profile.release.package."egui-winit"]
+opt-level = "s"
+[profile.release.package.winit]
+opt-level = "s"
+[profile.release.package.glow]
+opt-level = "s"
+[profile.release.package.glutin]
+opt-level = "s"
+[profile.release.package."glutin-winit"]
+opt-level = "s"
+[profile.release.package.glutin_wgl_sys]
+opt-level = "s"
+[profile.release.package.glutin_egl_sys]
+opt-level = "s"
+[profile.release.package.vello_cpu]
+opt-level = "s"
+[profile.release.package.vello_common]
+opt-level = "s"
+[profile.release.package.skrifa]
+opt-level = "s"
+[profile.release.package."read-fonts"]
+opt-level = "s"
+[profile.release.package.harfrust]
+opt-level = "s"
+[profile.release.package."font-types"]
+opt-level = "s"
+[profile.release.package.peniko]
+opt-level = "s"
+[profile.release.package.kurbo]
+opt-level = "s"
+[profile.release.package.color]
+opt-level = "s"
+[profile.release.package.arboard]
+opt-level = "s"
+[profile.release.package."clipboard-win"]
+opt-level = "s"
+[profile.release.package.image]
+opt-level = "s"
+[profile.release.package.accesskit]
+opt-level = "s"
+[profile.release.package.guillotiere]
+opt-level = "s"
+[profile.release.package.euclid]
+opt-level = "s"
+[profile.release.package.moxcms]
+opt-level = "s"
+[profile.release.package.pxfm]
+opt-level = "s"
+[profile.release.package.fearless_simd]
+opt-level = "s"
+[profile.release.package.smol_str]
+opt-level = "s"
+[profile.release.package."keyboard-types"]
+opt-level = "s"
+[profile.release.package.polycool]
+opt-level = "s"

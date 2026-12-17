@@ -1,0 +1,341 @@
+//! Profile list edits used by the settings window (PLAN.md §4.2): add,
+//! rename, duplicate, delete and reorder, keeping every reference to a
+//! profile (default profile, aim action, key bindings) valid.
+
+use crate::config::{AimActionKind, Config, HIDDEN_PROFILE, Profile};
+
+/// Longest profile name, in characters.
+pub const MAX_NAME_CHARS: usize = 64;
+/// Name for a profile added without one.
+const NEW_PROFILE: &str = "New profile";
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum EditError {
+    #[error("the name must not be empty")]
+    EmptyName,
+    #[error("the name is too long (at most {MAX_NAME_CHARS} characters)")]
+    NameTooLong,
+    #[error("{HIDDEN_PROFILE:?} is a reserved name")]
+    ReservedName,
+    #[error("a profile named {0:?} already exists")]
+    NameTaken(String),
+    #[error("the last profile can't be deleted")]
+    LastProfile,
+    #[error("no such profile")]
+    NoSuchProfile,
+}
+
+impl Config {
+    /// `base` if no profile uses it, otherwise `base (2)`, `base (3)`, ...
+    pub fn unique_profile_name(&self, base: &str) -> String {
+        if self.profile(base).is_none() {
+            return base.to_owned();
+        }
+        (2..)
+            .map(|n| format!("{base} ({n})"))
+            .find(|name| self.profile(name).is_none())
+            .unwrap_or_default()
+    }
+
+    /// Appends `profile` (renamed if its name is taken or empty) and returns
+    /// its index.
+    pub fn add_profile(&mut self, mut profile: Profile) -> usize {
+        let trimmed = profile.name.trim();
+        let base = if trimmed.is_empty() || trimmed == HIDDEN_PROFILE {
+            NEW_PROFILE
+        } else {
+            trimmed
+        };
+        profile.name = self.unique_profile_name(base);
+        self.profiles.push(profile);
+        self.profiles.len() - 1
+    }
+
+    /// Inserts a copy named `<name> (copy)` right after `index`.
+    pub fn duplicate_profile(&mut self, index: usize) -> Option<usize> {
+        let mut copy = self.profiles.get(index)?.clone();
+        copy.name = self.unique_profile_name(&format!("{} (copy)", copy.name));
+        self.profiles.insert(index + 1, copy);
+        Some(index + 1)
+    }
+
+    /// Renames a profile and every reference to it.
+    pub fn rename_profile(&mut self, index: usize, new_name: &str) -> Result<(), EditError> {
+        let new_name = new_name.trim();
+        let old = self
+            .profiles
+            .get(index)
+            .ok_or(EditError::NoSuchProfile)?
+            .name
+            .clone();
+        if new_name == old {
+            return Ok(());
+        }
+        if new_name.is_empty() {
+            return Err(EditError::EmptyName);
+        }
+        if new_name.chars().count() > MAX_NAME_CHARS {
+            return Err(EditError::NameTooLong);
+        }
+        if new_name == HIDDEN_PROFILE {
+            return Err(EditError::ReservedName);
+        }
+        if self.profile(new_name).is_some() {
+            return Err(EditError::NameTaken(new_name.to_owned()));
+        }
+        self.repoint(&old, new_name);
+        if let Some(p) = self.profiles.get_mut(index) {
+            p.name = new_name.to_owned();
+        }
+        Ok(())
+    }
+
+    /// Deletes a profile. References to it move to the default profile; if
+    /// the default itself is deleted, the first remaining profile becomes the
+    /// default.
+    pub fn delete_profile(&mut self, index: usize) -> Result<(), EditError> {
+        if index >= self.profiles.len() {
+            return Err(EditError::NoSuchProfile);
+        }
+        if self.profiles.len() == 1 {
+            return Err(EditError::LastProfile);
+        }
+        let removed = self.profiles.remove(index).name;
+        if self.default_profile == removed || self.profile(&self.default_profile).is_none() {
+            self.default_profile = self.profiles[0].name.clone();
+        }
+        let fallback = self.default_profile.clone();
+        self.repoint(&removed, &fallback);
+        Ok(())
+    }
+
+    /// Moves a profile to a new position (clamped to the list).
+    pub fn move_profile(&mut self, from: usize, to: usize) {
+        if from >= self.profiles.len() {
+            return;
+        }
+        let p = self.profiles.remove(from);
+        let to = to.min(self.profiles.len());
+        self.profiles.insert(to, p);
+    }
+
+    /// Human-readable list of the places that use a profile, for the delete
+    /// confirmation.
+    pub fn profile_uses(&self, name: &str) -> Vec<String> {
+        let mut uses = Vec::new();
+        if self.default_profile == name {
+            uses.push("default profile".to_owned());
+        }
+        if self.aim_action.action == AimActionKind::Switch && self.aim_action.switch_to == name {
+            uses.push("aim action".to_owned());
+        }
+        for rule in &self.game_rules {
+            for b in rule.bindings.iter().filter(|b| b.profile == name) {
+                uses.push(format!("{}: key {}", rule.name, b.key));
+            }
+        }
+        uses
+    }
+
+    /// Points every reference to `old` at `new`.
+    fn repoint(&mut self, old: &str, new: &str) {
+        if self.default_profile == old {
+            self.default_profile = new.to_owned();
+        }
+        if self.aim_action.switch_to == old {
+            self.aim_action.switch_to = new.to_owned();
+        }
+        for b in self
+            .game_rules
+            .iter_mut()
+            .flat_map(|r| r.bindings.iter_mut())
+            .filter(|b| b.profile == old)
+        {
+            b.profile = new.to_owned();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Binding;
+
+    fn names(c: &Config) -> Vec<&str> {
+        c.profiles.iter().map(|p| p.name.as_str()).collect()
+    }
+
+    fn index(c: &Config, name: &str) -> usize {
+        c.profiles
+            .iter()
+            .position(|p| p.name == name)
+            .expect("profile exists")
+    }
+
+    #[test]
+    fn unique_name_appends_a_counter() {
+        let mut c = Config::default();
+        assert_eq!(c.unique_profile_name("Fresh"), "Fresh");
+        assert_eq!(c.unique_profile_name("Classic Dot"), "Classic Dot (2)");
+        let p = Profile {
+            name: "Classic Dot (2)".into(),
+            ..c.profiles[0].clone()
+        };
+        c.profiles.push(p);
+        assert_eq!(c.unique_profile_name("Classic Dot"), "Classic Dot (3)");
+    }
+
+    #[test]
+    fn add_renames_clashes_and_empty_names() {
+        let mut c = Config::default();
+        let n = c.profiles.len();
+        let i = c.add_profile(c.profiles[0].clone());
+        assert_eq!(i, n);
+        assert_eq!(c.profiles[i].name, "Classic Dot (2)");
+        let j = c.add_profile(Profile::default());
+        assert_eq!(c.profiles[j].name, "New profile");
+        c.validate().expect("still valid");
+    }
+
+    #[test]
+    fn duplicate_inserts_after_the_original() {
+        let mut c = Config::default();
+        let i = c.duplicate_profile(1).expect("exists");
+        assert_eq!(i, 2);
+        assert_eq!(c.profiles[2].name, "Big Dot (copy)");
+        assert_eq!(c.profiles[2].dot, c.profiles[1].dot);
+        assert_eq!(c.duplicate_profile(999), None);
+        c.validate().expect("still valid");
+    }
+
+    #[test]
+    fn rename_updates_every_reference() {
+        let mut c = Config::default();
+        c.aim_action.switch_to = "Shotgun Ring".into();
+        c.default_profile = "Shotgun Ring".into();
+        let i = index(&c, "Shotgun Ring");
+        c.rename_profile(i, "  Pump  ").expect("rename");
+        assert_eq!(c.profiles[i].name, "Pump");
+        assert_eq!(c.default_profile, "Pump");
+        assert_eq!(c.aim_action.switch_to, "Pump");
+        assert_eq!(c.game_rules[0].bindings[0].profile, "Pump");
+        c.validate().expect("still valid");
+    }
+
+    #[test]
+    fn rename_to_same_name_is_a_no_op() {
+        let mut c = Config::default();
+        c.rename_profile(0, "Classic Dot")
+            .expect("same name is fine");
+        assert_eq!(c, Config::default());
+    }
+
+    #[test]
+    fn rename_rejects_bad_names() {
+        let mut c = Config::default();
+        assert_eq!(c.rename_profile(0, "  "), Err(EditError::EmptyName));
+        assert_eq!(
+            c.rename_profile(0, HIDDEN_PROFILE),
+            Err(EditError::ReservedName)
+        );
+        assert_eq!(
+            c.rename_profile(0, "Big Dot"),
+            Err(EditError::NameTaken("Big Dot".into()))
+        );
+        assert_eq!(
+            c.rename_profile(0, &"x".repeat(MAX_NAME_CHARS + 1)),
+            Err(EditError::NameTooLong)
+        );
+        assert_eq!(c.rename_profile(999, "Ok"), Err(EditError::NoSuchProfile));
+        assert_eq!(c, Config::default());
+    }
+
+    #[test]
+    fn delete_moves_references_to_the_default() {
+        let mut c = Config::default();
+        let i = index(&c, "Shotgun Ring");
+        c.aim_action.switch_to = "Shotgun Ring".into();
+        c.delete_profile(i).expect("delete");
+        assert!(c.profile("Shotgun Ring").is_none());
+        assert_eq!(c.aim_action.switch_to, "Classic Dot");
+        assert_eq!(c.game_rules[0].bindings[0].profile, "Classic Dot");
+        c.validate().expect("still valid");
+    }
+
+    #[test]
+    fn deleting_the_default_picks_the_first_remaining() {
+        let mut c = Config::default();
+        c.delete_profile(0).expect("delete default");
+        assert_eq!(c.default_profile, "Big Dot");
+        assert_eq!(c.game_rules[0].bindings[3].profile, "Big Dot");
+        c.validate().expect("still valid");
+    }
+
+    #[test]
+    fn hidden_bindings_are_untouched_by_delete() {
+        let mut c = Config::default();
+        c.delete_profile(0).expect("delete");
+        let f = c.game_rules[0]
+            .bindings
+            .iter()
+            .find(|b| b.key == "F")
+            .expect("F binding");
+        assert_eq!(f.profile, HIDDEN_PROFILE);
+    }
+
+    #[test]
+    fn last_profile_cannot_be_deleted() {
+        let mut c = Config::default();
+        while c.profiles.len() > 1 {
+            c.delete_profile(0).expect("delete");
+        }
+        assert_eq!(c.delete_profile(0), Err(EditError::LastProfile));
+        assert_eq!(c.delete_profile(5), Err(EditError::NoSuchProfile));
+        c.validate().expect("still valid");
+    }
+
+    #[test]
+    fn move_reorders_and_clamps() {
+        let mut c = Config::default();
+        c.move_profile(0, 2);
+        assert_eq!(
+            &names(&c)[..3],
+            ["Big Dot", "Micro Dot (ADS)", "Classic Dot"]
+        );
+        c.move_profile(2, 0);
+        assert_eq!(
+            &names(&c)[..3],
+            ["Classic Dot", "Big Dot", "Micro Dot (ADS)"]
+        );
+        let last = c.profiles.len() - 1;
+        c.move_profile(0, 999);
+        assert_eq!(c.profiles[last].name, "Classic Dot");
+        c.move_profile(999, 0);
+        assert_eq!(
+            c.profiles[last].name, "Classic Dot",
+            "bad source is ignored"
+        );
+    }
+
+    #[test]
+    fn uses_lists_default_aim_and_bindings() {
+        let mut c = Config::default();
+        c.aim_action.action = AimActionKind::Switch;
+        c.aim_action.switch_to = "Classic Dot".into();
+        c.game_rules[0].bindings.push(Binding {
+            key: "6".into(),
+            profile: "Big Dot".into(),
+        });
+        let uses = c.profile_uses("Classic Dot");
+        assert_eq!(
+            uses,
+            [
+                "default profile",
+                "aim action",
+                "Fortnite: key 4",
+                "Fortnite: key 5"
+            ]
+        );
+        assert!(c.profile_uses("Square").is_empty());
+    }
+}

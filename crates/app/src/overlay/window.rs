@@ -20,12 +20,11 @@ use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, MB_ICONERROR,
-    MB_ICONINFORMATION, MB_OK, MSG, MessageBoxW, MsgWaitForMultipleObjects, PM_REMOVE,
-    PeekMessageW, PostQuitMessage, QS_ALLINPUT, RegisterClassW, SW_HIDE, SW_SHOWNOACTIVATE,
-    ShowWindow, TranslateMessage, ULW_ALPHA, UnregisterClassW, UpdateLayeredWindow, WM_APP,
-    WM_DESTROY, WM_QUIT, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
-    WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, MB_ICONERROR, MB_OK, MSG,
+    MessageBoxW, MsgWaitForMultipleObjects, PM_REMOVE, PeekMessageW, PostQuitMessage, QS_ALLINPUT,
+    RegisterClassW, SW_HIDE, SW_SHOWNOACTIVATE, ShowWindow, TranslateMessage, ULW_ALPHA,
+    UnregisterClassW, UpdateLayeredWindow, WM_APP, WM_DESTROY, WM_QUIT, WNDCLASSW, WS_EX_LAYERED,
+    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
 };
 use windows::core::{Error, HSTRING, PCWSTR, w};
 
@@ -48,14 +47,6 @@ pub fn show_error(message: &str) {
     let text = HSTRING::from(message);
     // SAFETY: both strings are valid, NUL-terminated and outlive the call.
     unsafe { MessageBoxW(None, &text, w!("Rusticle"), MB_OK | MB_ICONERROR) };
-}
-
-/// Shows a modal information box with the given title.
-pub fn show_info(title: &str, message: &str) {
-    let title = HSTRING::from(title);
-    let text = HSTRING::from(message);
-    // SAFETY: both strings are valid, NUL-terminated and outlive the call.
-    unsafe { MessageBoxW(None, &text, &title, MB_OK | MB_ICONINFORMATION) };
 }
 
 /// Ends the event loop (posts `WM_QUIT`).

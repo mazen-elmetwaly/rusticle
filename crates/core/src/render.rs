@@ -24,6 +24,31 @@ pub struct Rendered {
     pub bgra: Vec<u8>,
 }
 
+impl Rendered {
+    /// Premultiplied RGBA (what GPU textures, e.g. egui's, expect).
+    pub fn to_premultiplied_rgba(&self) -> Vec<u8> {
+        let mut rgba = self.bgra.clone();
+        for p in rgba.as_chunks_mut::<4>().0 {
+            p.swap(0, 2);
+        }
+        rgba
+    }
+
+    /// Straight (un-premultiplied) RGBA, for window and tray icons.
+    pub fn to_straight_rgba(&self) -> Vec<u8> {
+        let mut rgba = self.to_premultiplied_rgba();
+        for p in rgba.as_chunks_mut::<4>().0 {
+            let a = u16::from(p[3]);
+            for c in &mut p[..3] {
+                *c = (u16::from(*c) * 255 + a / 2)
+                    .checked_div(a)
+                    .map_or(0, |v| v.min(255) as u8);
+            }
+        }
+        rgba
+    }
+}
+
 /// A decoded image with straight (not premultiplied) RGBA pixels.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RgbaImage {
@@ -424,6 +449,30 @@ mod tests {
     use super::*;
     use crate::config::{Color, Profile};
     use crate::presets;
+
+    #[test]
+    fn straight_rgba_swaps_channels_and_unpremultiplies() {
+        let r = Rendered {
+            width: 3,
+            height: 1,
+            // premultiplied BGRA: opaque red, half-transparent green, empty
+            bgra: vec![0, 0, 255, 255, 0, 128, 0, 128, 0, 0, 0, 0],
+        };
+        assert_eq!(
+            r.to_straight_rgba(),
+            [255, 0, 0, 255, 0, 255, 0, 128, 0, 0, 0, 0]
+        );
+    }
+
+    #[test]
+    fn premultiplied_rgba_only_swaps_channels() {
+        let r = Rendered {
+            width: 1,
+            height: 1,
+            bgra: vec![1, 2, 3, 4],
+        };
+        assert_eq!(r.to_premultiplied_rgba(), [3, 2, 1, 4]);
+    }
 
     fn preset(id: &str) -> Profile {
         presets::by_id(id)

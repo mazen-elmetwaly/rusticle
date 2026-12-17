@@ -11,7 +11,7 @@ use windows::Win32::Storage::FileSystem::{
     FILE_NOTIFY_CHANGE_FILE_NAME, FILE_NOTIFY_CHANGE_LAST_WRITE, FILE_NOTIFY_CHANGE_SIZE,
     FindCloseChangeNotification, FindFirstChangeNotificationW, FindNextChangeNotification,
 };
-use windows::Win32::System::Threading::CreateEventW;
+use windows::Win32::System::Threading::{CreateEventW, EVENT_MODIFY_STATE, OpenEventW, SetEvent};
 use windows::core::{HSTRING, w};
 
 /// Auto-reset named event that wakes the overlay to reload its config.
@@ -46,6 +46,27 @@ impl Drop for ReloadEvent {
         // SAFETY: the handle came from CreateEventW and is closed once.
         let _ = unsafe { CloseHandle(self.0) };
     }
+}
+
+/// Wakes a running overlay so it reloads the config right away (settings
+/// mode calls this after each save). Returns `false` if no overlay is
+/// running; the folder watcher would still catch the change.
+pub fn signal_overlay() -> bool {
+    for name in [w!("Global\\RusticleReload"), w!("Local\\RusticleReload")] {
+        // SAFETY: the name is a static NUL-terminated string; we only ask for
+        // the right to signal the event.
+        let Ok(handle) = (unsafe { OpenEventW(EVENT_MODIFY_STATE, false, name) }) else {
+            continue;
+        };
+        // SAFETY: `handle` is a live event handle opened with EVENT_MODIFY_STATE.
+        let signalled = unsafe { SetEvent(handle) }.is_ok();
+        // SAFETY: closes the handle opened above, exactly once.
+        let _ = unsafe { CloseHandle(handle) };
+        if signalled {
+            return true;
+        }
+    }
+    false
 }
 
 /// Change notification on one folder (not recursive).

@@ -70,16 +70,6 @@ fn app_icon() -> anyhow::Result<Icon> {
         .context("cross_static preset missing")?
         .profile;
     let rendered = render::render(&profile, 1.0, None)?;
-    // Premultiplied BGRA -> straight RGBA.
-    let mut rgba = rendered.bgra;
-    for p in rgba.as_chunks_mut::<4>().0 {
-        p.swap(0, 2);
-        let a = u16::from(p[3]);
-        for c in &mut p[..3] {
-            *c = (u16::from(*c) * 255 + a / 2)
-                .checked_div(a)
-                .map_or(0, |v| v.min(255) as u8);
-        }
-    }
-    Icon::from_rgba(rgba, rendered.width, rendered.height).context("tray icon image")
+    Icon::from_rgba(rendered.to_straight_rgba(), rendered.width, rendered.height)
+        .context("tray icon image")
 }
