@@ -17,6 +17,12 @@ pub fn data_dir() -> anyhow::Result<PathBuf> {
     Ok(dir)
 }
 
+/// Where the log files go. A subfolder, so log writes don't wake the
+/// overlay's (non-recursive) config folder watcher.
+pub fn logs_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("logs")
+}
+
 /// Where custom crosshair PNGs are copied to.
 pub fn images_dir(data_dir: &Path) -> PathBuf {
     data_dir.join("images")

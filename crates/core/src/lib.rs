@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 pub mod config;
+pub mod display;
 pub mod edit;
 pub mod hotkeys;
 pub mod keys;

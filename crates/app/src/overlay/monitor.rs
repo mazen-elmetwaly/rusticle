@@ -1,5 +1,6 @@
 //! Monitor lookup, DPI scale and centring.
 
+use rusticle_core::display::{MonitorInfo, pick_monitor};
 use rusticle_core::render::SCALE_RANGE;
 use windows::Win32::Foundation::{LPARAM, POINT, RECT};
 use windows::Win32::Graphics::Gdi::{
@@ -11,13 +12,34 @@ use windows::Win32::UI::WindowsAndMessaging::MONITORINFOF_PRIMARY;
 use windows::core::BOOL;
 
 /// A monitor's full bounds (physical pixels) and its DPI scale (1.0 = 96 DPI).
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Monitor {
     pub rect: RECT,
     pub scale: f32,
 }
 
-/// The primary monitor. Picking other monitors comes in Phase 6.
-pub fn primary() -> anyhow::Result<Monitor> {
+/// The monitor named by `config.monitor` (PLAN.md §4.1). Falls back to the
+/// primary monitor when it is "primary" or not connected (e.g. unplugged).
+pub fn chosen(wanted: &str) -> anyhow::Result<Monitor> {
+    let found = enumerate();
+    let infos: Vec<MonitorInfo<'_>> = found
+        .iter()
+        .map(|(_, e, _)| MonitorInfo {
+            device: &e.device,
+            primary: e.primary,
+        })
+        .collect();
+    match pick_monitor(wanted, &infos).and_then(|i| found.get(i)) {
+        Some(&(handle, _, rect)) => Ok(Monitor {
+            rect,
+            scale: dpi_scale(handle),
+        }),
+        None => primary(),
+    }
+}
+
+/// The primary monitor.
+fn primary() -> anyhow::Result<Monitor> {
     // SAFETY: plain value arguments; (0,0) is always on the primary monitor
     // and MONITOR_DEFAULTTOPRIMARY guarantees a valid handle.
     let monitor = unsafe { MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY) };
@@ -48,6 +70,10 @@ pub struct MonitorEntry {
 
 /// All monitors attached to the desktop, in system order.
 pub fn list() -> Vec<MonitorEntry> {
+    enumerate().into_iter().map(|(_, e, _)| e).collect()
+}
+
+fn enumerate() -> Vec<(HMONITOR, MonitorEntry, RECT)> {
     let mut found: Vec<HMONITOR> = Vec::new();
     // SAFETY: the callback only runs during this call and receives a pointer
     // to `found`, which is alive and not otherwise borrowed meanwhile.
@@ -59,7 +85,10 @@ pub fn list() -> Vec<MonitorEntry> {
             LPARAM(&raw mut found as isize),
         )
     };
-    found.into_iter().filter_map(entry).collect()
+    found
+        .into_iter()
+        .filter_map(|h| entry(h).map(|(e, r)| (h, e, r)))
+        .collect()
 }
 
 unsafe extern "system" fn collect_monitor(
@@ -75,7 +104,7 @@ unsafe extern "system" fn collect_monitor(
     true.into()
 }
 
-fn entry(monitor: HMONITOR) -> Option<MonitorEntry> {
+fn entry(monitor: HMONITOR) -> Option<(MonitorEntry, RECT)> {
     let mut info = MONITORINFOEXW::default();
     info.monitorInfo.cbSize = u32::try_from(size_of::<MONITORINFOEXW>()).ok()?;
     // SAFETY: `info` is a writable MONITORINFOEXW whose cbSize tells the API
@@ -86,12 +115,13 @@ fn entry(monitor: HMONITOR) -> Option<MonitorEntry> {
     }
     let len = info.szDevice.iter().position(|&c| c == 0).unwrap_or(32);
     let r = info.monitorInfo.rcMonitor;
-    Some(MonitorEntry {
+    let entry = MonitorEntry {
         device: String::from_utf16_lossy(&info.szDevice[..len]),
         width: r.right - r.left,
         height: r.bottom - r.top,
         primary: info.monitorInfo.dwFlags & MONITORINFOF_PRIMARY != 0,
-    })
+    };
+    Some((entry, r))
 }
 
 /// Effective DPI / 96, clamped to what the renderer accepts. 1.0 on error.

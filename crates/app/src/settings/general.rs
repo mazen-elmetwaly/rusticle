@@ -3,12 +3,10 @@
 
 use eframe::egui;
 use rusticle_core::config::{AimActionKind, AimMode, DisplayMode};
+use rusticle_core::display::PRIMARY;
 
 use super::SettingsApp;
 use super::keybind::{self, BindKind};
-
-/// Value of `config.monitor` meaning "the primary monitor".
-const PRIMARY: &str = "primary";
 
 pub fn show(app: &mut SettingsApp, ui: &mut egui::Ui) {
     egui::ScrollArea::vertical()

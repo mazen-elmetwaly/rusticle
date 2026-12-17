@@ -5,6 +5,7 @@
 //! There is no render loop: every profile is rasterized once into a cached
 //! bitmap; a weapon switch only calls `UpdateLayeredWindow`.
 
+mod autostart;
 pub mod dialogs;
 mod foreground;
 mod input;
@@ -31,6 +32,9 @@ pub use window::show_error;
 /// Hand edits often arrive as several writes; wait this long after the last
 /// change notification before re-reading the file.
 const RELOAD_DEBOUNCE: Duration = Duration::from_millis(200);
+/// Resolution / DPI / monitor changes arrive as a burst of messages; redraw
+/// once the burst is over.
+const DISPLAY_DEBOUNCE: Duration = Duration::from_millis(300);
 
 /// Runs overlay mode until Quit. `_instance` keeps the single-instance
 /// mutex held for as long as the overlay runs.
@@ -38,10 +42,11 @@ pub fn run(_instance: instance::InstanceGuard) -> anyhow::Result<()> {
     window::enable_per_monitor_dpi();
 
     let data_dir = config_file::data_dir()?;
+    let mut startup_problem = None;
     let config = match config_file::load_or_create(&data_dir) {
         Loaded::Fallback { config, reason } => {
-            // A tray balloon for this arrives with notifications in Phase 6.
             log::warn!("using default config: {reason}");
+            startup_problem = Some(reason);
             config
         }
         loaded => loaded.into_config(),
@@ -65,9 +70,15 @@ pub fn run(_instance: instance::InstanceGuard) -> anyhow::Result<()> {
         foreground_exe,
         applied: None,
         user_visible: true,
+        monitor: None,
+        notified: None,
         data_dir,
         config,
     };
+    overlay.apply_system_settings(None);
+    if let Some(reason) = startup_problem {
+        overlay.notify_config_problem(&reason, true);
+    }
     overlay
         .switcher
         .on_foreground(overlay.foreground_exe.as_deref());
@@ -79,23 +90,46 @@ pub fn run(_instance: instance::InstanceGuard) -> anyhow::Result<()> {
     let dir_watch = reload::DirWatch::new(&overlay.data_dir)?;
     let handles = [reload_event.handle(), dir_watch.handle()];
 
-    window::run_event_loop(&handles, |wake, deadline| match wake {
-        // Settings saved atomically and signalled us: reload now.
-        window::Wake::Handle(0) => overlay.reload(),
-        // Something in the folder changed: re-arm and debounce.
-        window::Wake::Handle(_) => {
-            if let Err(e) = dir_watch.rearm() {
-                log::warn!("{e:#}");
+    // Two debounce timers share the loop's single deadline.
+    let mut reload_due: Option<Instant> = None;
+    let mut display_due: Option<Instant> = None;
+    window::run_event_loop(&handles, |wake, deadline| {
+        match wake {
+            // Settings saved atomically and signalled us: reload now.
+            window::Wake::Handle(0) => {
+                reload_due = None;
+                overlay.reload();
             }
-            *deadline = Some(Instant::now() + RELOAD_DEBOUNCE);
+            // Something in the folder changed: re-arm and debounce.
+            window::Wake::Handle(_) => {
+                if let Err(e) = dir_watch.rearm() {
+                    log::warn!("{e:#}");
+                }
+                reload_due = Some(Instant::now() + RELOAD_DEBOUNCE);
+            }
+            window::Wake::Deadline => {
+                let now = Instant::now();
+                if reload_due.is_some_and(|d| d <= now) {
+                    reload_due = None;
+                    overlay.reload();
+                }
+                if display_due.is_some_and(|d| d <= now) {
+                    display_due = None;
+                    overlay.on_display_change();
+                }
+            }
+            window::Wake::App {
+                msg: window::WM_APP_DISPLAY,
+                ..
+            } => display_due = Some(Instant::now() + DISPLAY_DEBOUNCE),
+            window::Wake::App {
+                msg,
+                wparam,
+                lparam,
+            } => overlay.on_app_message(msg, wparam, lparam),
+            window::Wake::MessagesHandled => overlay.on_tray(),
         }
-        window::Wake::Deadline => overlay.reload(),
-        window::Wake::App {
-            msg,
-            wparam,
-            lparam,
-        } => overlay.on_app_message(msg, wparam, lparam),
-        window::Wake::MessagesHandled => overlay.on_tray(),
+        *deadline = [reload_due, display_due].into_iter().flatten().min();
     })
     .context("message loop")
 }
@@ -124,6 +158,11 @@ struct Overlay {
     applied: Option<Shown>,
     /// The user's show/hide choice (tray / F8), independent of the switcher.
     user_visible: bool,
+    /// The monitor the cache was drawn for; a display change that leaves it
+    /// the same (same bounds and scale) needs no redraw.
+    monitor: Option<monitor::Monitor>,
+    /// Last config problem shown as a notification (shown once until fixed).
+    notified: Option<String>,
     data_dir: PathBuf,
     config: Config,
 }
@@ -220,12 +259,14 @@ impl Overlay {
     /// A broken file keeps the current state.
     fn reload(&mut self) {
         match config_file::reload(&self.data_dir) {
-            Ok(config) if config == self.config => {}
+            Ok(config) if config == self.config => self.notified = None,
             Ok(config) => {
-                self.hotkeys = HotkeyMatcher::new(&config.hotkeys);
-                self.switcher = Switcher::new(&config);
+                self.notified = None;
+                let previous = std::mem::replace(&mut self.config, config);
+                self.apply_system_settings(Some(&previous));
+                self.hotkeys = HotkeyMatcher::new(&self.config.hotkeys);
+                self.switcher = Switcher::new(&self.config);
                 self.switcher.on_foreground(self.foreground_exe.as_deref());
-                self.config = config;
                 self.update_mouse_hook();
                 if self.keyboard_hook.is_none() {
                     self.keyboard_hook = input::install_keyboard().ok();
@@ -235,14 +276,72 @@ impl Overlay {
                 }
                 self.apply(true);
             }
-            Err(e) => log::warn!("config not reloaded: {e:#}"),
+            Err(e) => {
+                log::warn!("config not reloaded: {e:#}");
+                self.notify_config_problem(&format!("{e:#}"), false);
+            }
         }
     }
 
-    /// Rasterizes every profile once for the primary monitor. A profile that
+    /// Applies the settings that live outside the crosshair bitmaps (capture
+    /// exclusion, autostart). `previous` is the config before a reload, so
+    /// unchanged settings are left alone; `None` applies everything.
+    fn apply_system_settings(&mut self, previous: Option<&Config>) {
+        let c = &self.config;
+        if previous.is_none_or(|p| p.hide_from_capture != c.hide_from_capture) {
+            match self.window.set_exclude_from_capture(c.hide_from_capture) {
+                Ok(()) => log::info!("hide from capture: {}", c.hide_from_capture),
+                Err(e) => log::warn!("hide from capture not applied: {e:#}"),
+            }
+        }
+        if previous.is_none_or(|p| p.start_with_windows != c.start_with_windows) {
+            let result = std::env::current_exe()
+                .map_err(anyhow::Error::from)
+                .and_then(|exe| autostart::sync(c.start_with_windows, &exe));
+            if let Err(e) = result {
+                log::warn!("start with Windows not applied: {e:#}");
+            }
+        }
+    }
+
+    /// Tells the user (once per distinct problem) that config.toml is broken.
+    fn notify_config_problem(&mut self, reason: &str, using_defaults: bool) {
+        if self.notified.as_deref() == Some(reason) {
+            return;
+        }
+        self.notified = Some(reason.to_owned());
+        let what = if using_defaults {
+            "Using the default crosshairs."
+        } else {
+            "Keeping the current crosshairs."
+        };
+        self.tray.notify(
+            "Rusticle: config.toml has a problem",
+            &format!("{what} {reason}"),
+        );
+    }
+
+    /// Re-centres and redraws after a resolution, DPI or monitor change,
+    /// but only if the chosen monitor's bounds or scale really changed.
+    fn on_display_change(&mut self) {
+        match monitor::chosen(&self.config.monitor) {
+            Ok(m) if Some(m) == self.monitor => {}
+            Ok(m) => {
+                log::info!("display changed: {:?}, scale {}", m.rect, m.scale);
+                if let Err(e) = self.rebuild_cache() {
+                    log::warn!("redraw failed: {e:#}");
+                }
+                self.apply(true);
+            }
+            Err(e) => log::warn!("display change: {e:#}"),
+        }
+    }
+
+    /// Rasterizes every profile once for the chosen monitor. A profile that
     /// fails is logged and skipped.
     fn rebuild_cache(&mut self) -> anyhow::Result<()> {
-        let monitor = monitor::primary().context("find primary monitor")?;
+        let monitor = monitor::chosen(&self.config.monitor).context("find monitor")?;
+        self.monitor = Some(monitor);
         let scale = if self.config.scale_with_dpi {
             monitor.scale
         } else {

@@ -391,7 +391,7 @@ Claude Code: do one phase at a time. Don't start the next phase until every ✅ 
 - ✅ Every feature in §4 is toggleable from the UI; closing settings keeps the overlay under 10 MB
 
 ### Phase 6: Robustness
-- [ ] Multi-monitor, DPI and display changes; topmost keep-alive; exclude-from-capture; autostart; rotating log file
+- [x] Multi-monitor, DPI and display changes; topmost keep-alive; exclude-from-capture; autostart; rotating log file
 - ✅ Changing resolution or unplugging a monitor re-centers correctly; with capture exclusion on, OBS doesn't show the crosshair
 
 ### Phase 7: Fullscreen Checker (display mode A in Fullscreen)

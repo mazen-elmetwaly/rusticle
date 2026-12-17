@@ -20,11 +20,14 @@ use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, MB_ICONERROR, MB_OK, MSG,
-    MessageBoxW, MsgWaitForMultipleObjects, PM_REMOVE, PeekMessageW, PostQuitMessage, QS_ALLINPUT,
-    RegisterClassW, SW_HIDE, SW_SHOWNOACTIVATE, ShowWindow, TranslateMessage, ULW_ALPHA,
-    UnregisterClassW, UpdateLayeredWindow, WM_APP, WM_DESTROY, WM_QUIT, WNDCLASSW, WS_EX_LAYERED,
-    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, HWND_TOPMOST,
+    IsWindowVisible, MB_ICONERROR, MB_OK, MSG, MessageBoxW, MsgWaitForMultipleObjects, PM_REMOVE,
+    PeekMessageW, PostMessageW, PostQuitMessage, QS_ALLINPUT, RegisterClassW, SW_HIDE,
+    SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SetTimer,
+    SetWindowDisplayAffinity, SetWindowPos, ShowWindow, TranslateMessage, ULW_ALPHA,
+    UnregisterClassW, UpdateLayeredWindow, WDA_EXCLUDEFROMCAPTURE, WDA_NONE, WM_APP, WM_DESTROY,
+    WM_DISPLAYCHANGE, WM_DPICHANGED, WM_QUIT, WM_TIMER, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
 };
 use windows::core::{Error, HSTRING, PCWSTR, w};
 
@@ -32,6 +35,14 @@ use windows::core::{Error, HSTRING, PCWSTR, w};
 type Pixmap = Rendered;
 
 const CLASS_NAME: PCWSTR = w!("RusticleOverlay");
+
+/// Posted to the window when the display layout or DPI changed (resolution,
+/// scaling, monitor plugged or unplugged). The loop routes it to the overlay.
+pub const WM_APP_DISPLAY: u32 = WM_APP + 4;
+
+/// Timer that re-asserts `HWND_TOPMOST` (PLAN.md §7 step 6).
+const TOPMOST_TIMER: usize = 1;
+const TOPMOST_INTERVAL_MS: u32 = 2000;
 
 /// Opts the process into per-monitor v2 DPI awareness, so coordinates are
 /// physical pixels and Windows never bitmap-stretches the crosshair.
@@ -126,11 +137,45 @@ pub fn run_event_loop(
     }
 }
 
+/// Other topmost windows (or a game going fullscreen) can push us down;
+/// this puts the window back on top without moving, sizing or activating it.
+fn keep_topmost(hwnd: HWND) {
+    // SAFETY: `hwnd` is our live window (this runs from its own wndproc).
+    if !unsafe { IsWindowVisible(hwnd) }.as_bool() {
+        return;
+    }
+    // SAFETY: as above; HWND_TOPMOST is a documented sentinel value.
+    let _ = unsafe {
+        SetWindowPos(
+            hwnd,
+            Some(HWND_TOPMOST),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER,
+        )
+    };
+}
+
 extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     match msg {
         WM_DESTROY => {
             // SAFETY: no arguments besides the exit code.
             unsafe { PostQuitMessage(0) };
+            LRESULT(0)
+        }
+        // Sent (not posted) by Windows, so forward them to the message loop
+        // as one of our own messages; the overlay re-centres and redraws.
+        // Returning 0 for WM_DPICHANGED skips the default resize: we size
+        // the window ourselves.
+        WM_DISPLAYCHANGE | WM_DPICHANGED => {
+            // SAFETY: posts to our own live window; no pointers.
+            let _ = unsafe { PostMessageW(Some(hwnd), WM_APP_DISPLAY, WPARAM(0), LPARAM(0)) };
+            LRESULT(0)
+        }
+        WM_TIMER if wparam.0 == TOPMOST_TIMER => {
+            keep_topmost(hwnd);
             LRESULT(0)
         }
         // SAFETY: forwards the exact arguments Windows gave us.
@@ -203,6 +248,11 @@ impl OverlayWindow {
             )
         }
         .context("CreateWindowExW")?;
+        // SAFETY: `hwnd` is the window just created; no timer callback (the
+        // WM_TIMER message goes to wndproc). DestroyWindow kills the timer.
+        if unsafe { SetTimer(Some(hwnd), TOPMOST_TIMER, TOPMOST_INTERVAL_MS, None) } == 0 {
+            log::warn!("topmost keep-alive timer not started");
+        }
         Ok(Self {
             hwnd,
             _class: class,
@@ -211,6 +261,19 @@ impl OverlayWindow {
 
     pub fn hwnd(&self) -> HWND {
         self.hwnd
+    }
+
+    /// Hides the crosshair from screen capture, recordings and streams
+    /// (PLAN.md §4.5). Needs Windows 10 2004+; on older builds it fails and
+    /// the error is returned (capture then still shows the crosshair).
+    pub fn set_exclude_from_capture(&self, exclude: bool) -> anyhow::Result<()> {
+        let affinity = if exclude {
+            WDA_EXCLUDEFROMCAPTURE
+        } else {
+            WDA_NONE
+        };
+        // SAFETY: self.hwnd is a live top-level window owned by this process.
+        unsafe { SetWindowDisplayAffinity(self.hwnd, affinity) }.context("SetWindowDisplayAffinity")
     }
 
     /// Shows (without activating) or hides the window.
