@@ -20,11 +20,12 @@ use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, MB_ICONERROR, MB_OK, MSG,
-    MessageBoxW, MsgWaitForMultipleObjects, PM_REMOVE, PeekMessageW, PostQuitMessage, QS_ALLINPUT,
-    RegisterClassW, SW_SHOWNOACTIVATE, ShowWindow, TranslateMessage, ULW_ALPHA, UnregisterClassW,
-    UpdateLayeredWindow, WM_DESTROY, WM_QUIT, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
-    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, MB_ICONERROR,
+    MB_ICONINFORMATION, MB_OK, MSG, MessageBoxW, MsgWaitForMultipleObjects, PM_REMOVE,
+    PeekMessageW, PostQuitMessage, QS_ALLINPUT, RegisterClassW, SW_HIDE, SW_SHOWNOACTIVATE,
+    ShowWindow, TranslateMessage, ULW_ALPHA, UnregisterClassW, UpdateLayeredWindow, WM_APP,
+    WM_DESTROY, WM_QUIT, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
 };
 use windows::core::{Error, HSTRING, PCWSTR, w};
 
@@ -49,18 +50,41 @@ pub fn show_error(message: &str) {
     unsafe { MessageBoxW(None, &text, w!("Rusticle"), MB_OK | MB_ICONERROR) };
 }
 
-/// Why the event loop woke up (other than a window message).
+/// Shows a modal information box with the given title.
+pub fn show_info(title: &str, message: &str) {
+    let title = HSTRING::from(title);
+    let text = HSTRING::from(message);
+    // SAFETY: both strings are valid, NUL-terminated and outlive the call.
+    unsafe { MessageBoxW(None, &text, &title, MB_OK | MB_ICONINFORMATION) };
+}
+
+/// Ends the event loop (posts `WM_QUIT`).
+pub fn quit() {
+    // SAFETY: no arguments besides the exit code.
+    unsafe { PostQuitMessage(0) };
+}
+
+/// Why the event loop woke up.
 pub enum Wake {
     /// `handles[i]` was signalled.
     Handle(usize),
     /// The deadline set by the callback passed.
     Deadline,
+    /// One of our own `WM_APP..` messages (e.g. from the input hooks).
+    App {
+        msg: u32,
+        wparam: usize,
+        lparam: isize,
+    },
+    /// A batch of window messages was just handled (tray menu clicks are
+    /// delivered this way).
+    MessagesHandled,
 }
 
 /// Pumps window messages until `WM_QUIT`, and calls `on_wake` when one of
-/// `handles` is signalled or the optional deadline (which `on_wake` may set)
-/// passes. The thread sleeps in `MsgWaitForMultipleObjects` in between, so
-/// idle CPU is zero and nothing polls.
+/// `handles` is signalled, an app message arrives, or the optional deadline
+/// (which `on_wake` may set) passes. The thread sleeps in
+/// `MsgWaitForMultipleObjects` in between, so idle CPU is zero and nothing polls.
 pub fn run_event_loop(
     handles: &[HANDLE],
     mut on_wake: impl FnMut(Wake, &mut Option<Instant>),
@@ -87,12 +111,24 @@ pub fn run_event_loop(
                 if msg.message == WM_QUIT {
                     return Ok(());
                 }
+                if (WM_APP..0xC000).contains(&msg.message) {
+                    on_wake(
+                        Wake::App {
+                            msg: msg.message,
+                            wparam: msg.wParam.0,
+                            lparam: msg.lParam.0,
+                        },
+                        &mut deadline,
+                    );
+                    continue;
+                }
                 // SAFETY: `msg` was just filled in by PeekMessageW.
                 unsafe {
                     let _ = TranslateMessage(&msg);
                     DispatchMessageW(&msg);
                 }
             }
+            on_wake(Wake::MessagesHandled, &mut deadline);
         } else {
             return Err(Error::from_thread()).context("MsgWaitForMultipleObjects");
         }
@@ -182,9 +218,20 @@ impl OverlayWindow {
         })
     }
 
-    /// Puts `pixmap` on screen with its top-left corner at (`x`, `y`) and shows
-    /// the window without activating it. The window is exactly the pixmap's size.
-    pub fn show_pixmap(&self, pixmap: &Pixmap, x: i32, y: i32) -> anyhow::Result<()> {
+    pub fn hwnd(&self) -> HWND {
+        self.hwnd
+    }
+
+    /// Shows (without activating) or hides the window.
+    pub fn set_visible(&self, visible: bool) {
+        let cmd = if visible { SW_SHOWNOACTIVATE } else { SW_HIDE };
+        // SAFETY: `self.hwnd` is a live window owned by `self`.
+        let _ = unsafe { ShowWindow(self.hwnd, cmd) };
+    }
+
+    /// Puts `pixmap` into the window with its top-left corner at (`x`, `y`).
+    /// The window becomes exactly the pixmap's size. Visibility is unchanged.
+    pub fn set_pixmap(&self, pixmap: &Pixmap, x: i32, y: i32) -> anyhow::Result<()> {
         let width = i32::try_from(pixmap.width)?;
         let height = i32::try_from(pixmap.height)?;
         let expected = usize::try_from(u64::from(pixmap.width) * u64::from(pixmap.height) * 4)?;
@@ -226,9 +273,6 @@ impl OverlayWindow {
             )
         }
         .context("UpdateLayeredWindow")?;
-
-        // SAFETY: `self.hwnd` is a live window owned by `self`.
-        let _ = unsafe { ShowWindow(self.hwnd, SW_SHOWNOACTIVATE) };
         Ok(())
     }
 }

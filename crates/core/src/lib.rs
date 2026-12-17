@@ -6,5 +6,7 @@
 #![forbid(unsafe_code)]
 
 pub mod config;
+pub mod hotkeys;
+pub mod keys;
 pub mod presets;
 pub mod render;

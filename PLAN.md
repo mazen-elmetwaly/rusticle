@@ -375,8 +375,8 @@ Claude Code: do one phase at a time. Don't start the next phase until every ✅ 
 - ✅ Editing the TOML by hand updates the crosshair in < 1 s; a broken file doesn't crash the app; all presets look right on screen
 
 ### Phase 3: Tray, single instance, hotkeys
-- [ ] Tray menu, named mutex, second launch opens settings mode (it can be a stub window for now)
-- [ ] Passive low-level hooks + global hotkeys
+- [x] Tray menu, named mutex, second launch opens settings mode (it can be a stub window for now)
+- [x] Passive low-level hooks + global hotkeys
 - ✅ Hotkeys work while a game has focus; the hook never blocks input
 
 ### Phase 4: Switcher logic (weapon crosshairs + aim action)

@@ -431,7 +431,23 @@ impl Config {
             )));
         }
 
+        for (field, text) in [
+            ("hotkeys.toggle_visible", &self.hotkeys.toggle_visible),
+            ("hotkeys.next_profile", &self.hotkeys.next_profile),
+            ("hotkeys.open_settings", &self.hotkeys.open_settings),
+        ] {
+            if !text.is_empty() && text.parse::<crate::keys::Hotkey>().is_err() {
+                return Err(invalid(format!("{field} {text:?} is not a valid key")));
+            }
+        }
+
         let aim = &self.aim_action;
+        if aim.enabled && aim.button.parse::<crate::keys::Key>().is_err() {
+            return Err(invalid(format!(
+                "aim_action.button {:?} is not a valid key or mouse button",
+                aim.button
+            )));
+        }
         if aim.enabled
             && aim.action == AimActionKind::Switch
             && self.profile(&aim.switch_to).is_none()
@@ -447,6 +463,12 @@ impl Config {
                 return Err(invalid("a game rule has an empty name".into()));
             }
             for binding in &rule.bindings {
+                if binding.key.parse::<crate::keys::Key>().is_err() {
+                    return Err(invalid(format!(
+                        "game rule {:?}: {:?} is not a valid key",
+                        rule.name, binding.key
+                    )));
+                }
                 if binding.profile != HIDDEN_PROFILE && self.profile(&binding.profile).is_none() {
                     return Err(invalid(format!(
                         "game rule {:?}: key {:?} points to unknown profile {:?}",
@@ -743,5 +765,28 @@ antialias = true
         let config = Config::default();
         assert!(config.profile("Classic Dot").is_some());
         assert!(config.profile("classic dot").is_none(), "names are exact");
+    }
+
+    #[test]
+    fn invalid_hotkey_is_rejected_but_empty_means_unbound() {
+        let mut config = Config::default();
+        config.hotkeys.next_profile = String::new();
+        config.validate().expect("empty hotkey is allowed");
+        config.hotkeys.toggle_visible = "F99".into();
+        assert!(invalid_msg(config.validate()).contains("hotkeys.toggle_visible"));
+    }
+
+    #[test]
+    fn invalid_binding_key_is_rejected() {
+        let mut config = Config::default();
+        config.game_rules[0].bindings[0].key = "Nope".into();
+        assert!(invalid_msg(config.validate()).contains("Nope"));
+    }
+
+    #[test]
+    fn invalid_aim_button_is_rejected() {
+        let mut config = Config::default();
+        config.aim_action.button = "MouseLeftish".into();
+        assert!(invalid_msg(config.validate()).contains("aim_action.button"));
     }
 }

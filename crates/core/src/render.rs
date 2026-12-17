@@ -157,7 +157,7 @@ pub fn render(
     }
 
     let mut bgra = pixmap.take();
-    for p in bgra.chunks_exact_mut(4) {
+    for p in bgra.as_chunks_mut::<4>().0 {
         p.swap(0, 2); // RGBA -> BGRA (both premultiplied)
     }
     Ok(Rendered {
@@ -372,10 +372,10 @@ impl Canvas<'_> {
         if let Some(outer) = Rect::from_ltrb(ol, ol, or, or) {
             pb.push_rect(outer);
         }
-        if il < ir {
-            if let Some(inner) = Rect::from_ltrb(il, il, ir, ir) {
-                pb.push_rect(inner);
-            }
+        if il < ir
+            && let Some(inner) = Rect::from_ltrb(il, il, ir, ir)
+        {
+            pb.push_rect(inner);
         }
         if let Some(path) = pb.finish() {
             self.pixmap.fill_path(
@@ -390,7 +390,7 @@ impl Canvas<'_> {
 
     fn image(&mut self, img: &RgbaImage, a: f32, k: f32) {
         let mut data = img.rgba.clone();
-        for p in data.chunks_exact_mut(4) {
+        for p in data.as_chunks_mut::<4>().0 {
             let alpha = u16::from(p[3]);
             for ch in &mut p[..3] {
                 *ch = ((u16::from(*ch) * alpha + 127) / 255) as u8;
