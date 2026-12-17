@@ -14,6 +14,7 @@ mod general;
 mod keybind;
 mod preview;
 mod profiles;
+mod simple;
 
 use std::path::PathBuf;
 use std::sync::mpsc;
@@ -148,6 +149,8 @@ fn window_icon() -> Option<egui::IconData> {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Tab {
+    /// The one-screen page everyone starts on.
+    Simple,
     Designer,
     Profiles,
     Games,
@@ -155,10 +158,21 @@ pub(crate) enum Tab {
 }
 
 impl Tab {
-    const ALL: [Self; 4] = [Self::Designer, Self::Profiles, Self::Games, Self::General];
+    /// The tabs behind "More settings".
+    const ADVANCED: [Self; 4] = [Self::Designer, Self::Profiles, Self::Games, Self::General];
+    /// Every page, in screenshot order.
+    #[cfg(debug_assertions)]
+    const ALL: [Self; 5] = [
+        Self::Simple,
+        Self::Designer,
+        Self::Profiles,
+        Self::Games,
+        Self::General,
+    ];
 
     fn label(self) -> &'static str {
         match self {
+            Self::Simple => "Simple",
             Self::Designer => "Designer",
             Self::Profiles => "Profiles",
             Self::Games => "Games",
@@ -196,6 +210,7 @@ pub struct SettingsApp {
     designer: designer::State,
     profiles: profiles::State,
     checker: checker::State,
+    simple: simple::State,
     picker: Option<Picker>,
     notice: Option<Notice>,
     /// Why the current edits can't be saved (validation error).
@@ -224,13 +239,14 @@ impl SettingsApp {
             previews: preview::Previews::new(data_dir.clone()),
             data_dir,
             monitors,
-            tab: Tab::Designer,
+            tab: Tab::Simple,
             selected: 0,
             rule: 0,
             capture: keybind::Capture::default(),
             designer: designer::State::default(),
             profiles: profiles::State::default(),
             checker: checker::State::default(),
+            simple: simple::State::default(),
             picker: None,
             notice,
             problem: None,
@@ -400,29 +416,48 @@ impl eframe::App for SettingsApp {
         self.finish_picker();
         self.clamp_selection();
 
-        egui::Panel::top("tabs").show(ui, |ui| {
-            ui.add_space(4.0);
-            ui.horizontal(|ui| {
-                for tab in Tab::ALL {
-                    ui.selectable_value(
-                        &mut self.tab,
-                        tab,
-                        egui::RichText::new(tab.label()).heading(),
-                    );
-                }
+        if self.tab == Tab::Simple {
+            egui::Panel::top("simple_header").show(ui, |ui| simple::header(self, ui));
+            egui::Panel::bottom("status").show(ui, |ui| {
+                ui.add_space(2.0);
+                self.status_bar(ui);
             });
-            ui.add_space(2.0);
-        });
-        egui::Panel::bottom("status").show(ui, |ui| {
-            ui.add_space(2.0);
-            self.status_bar(ui);
-        });
-        egui::CentralPanel::default().show(ui, |ui| match self.tab {
-            Tab::Designer => designer::show(self, ui),
-            Tab::Profiles => profiles::show(self, ui),
-            Tab::Games => games::show(self, ui),
-            Tab::General => general::show(self, ui),
-        });
+            egui::Panel::bottom("simple_footer").show(ui, |ui| simple::footer(self, ui));
+            egui::CentralPanel::default().show(ui, |ui| simple::show(self, ui));
+        } else {
+            egui::Panel::top("tabs").show(ui, |ui| {
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    if ui
+                        .button(egui::RichText::new("‹ Back").heading())
+                        .on_hover_text("Back to the simple page")
+                        .clicked()
+                    {
+                        self.tab = Tab::Simple;
+                    }
+                    ui.separator();
+                    for tab in Tab::ADVANCED {
+                        ui.selectable_value(
+                            &mut self.tab,
+                            tab,
+                            egui::RichText::new(tab.label()).heading(),
+                        );
+                    }
+                });
+                ui.add_space(2.0);
+            });
+            egui::Panel::bottom("status").show(ui, |ui| {
+                ui.add_space(2.0);
+                self.status_bar(ui);
+            });
+            egui::CentralPanel::default().show(ui, |ui| match self.tab {
+                Tab::Simple => {}
+                Tab::Designer => designer::show(self, ui),
+                Tab::Profiles => profiles::show(self, ui),
+                Tab::Games => games::show(self, ui),
+                Tab::General => general::show(self, ui),
+            });
+        }
 
         self.clamp_selection();
         if ctx.input(|i| i.viewport().close_requested()) {
