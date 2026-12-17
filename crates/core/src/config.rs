@@ -349,6 +349,8 @@ pub struct Config {
     pub version: u32,
     pub default_profile: String,
     pub display_mode: DisplayMode,
+    /// The ON/OFF switch on the simple settings page.
+    pub show_crosshair: bool,
     pub hide_from_capture: bool,
     pub start_with_windows: bool,
     pub monitor: String,
@@ -793,6 +795,7 @@ antialias = true
     #[test]
     fn invalid_aim_button_is_rejected() {
         let mut config = Config::default();
+        config.aim_action.enabled = true;
         config.aim_action.button = "MouseLeftish".into();
         assert!(invalid_msg(config.validate()).contains("aim_action.button"));
     }

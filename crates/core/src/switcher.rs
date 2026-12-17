@@ -276,12 +276,20 @@ mod tests {
 
     const RMB: Key = Key::Mouse(MouseButton::Right);
 
+    /// The pre-simple-page defaults: Fortnite slots and the aim dot on.
+    fn classic() -> Config {
+        let mut c = Config::default();
+        c.set_slots_enabled(true);
+        c.set_aim_dot_enabled(true);
+        c
+    }
+
     fn profile(name: &str) -> Shown {
         Shown::Profile(name.into())
     }
 
     fn fortnite() -> Switcher {
-        let mut s = Switcher::new(&Config::default());
+        let mut s = Switcher::new(&classic());
         s.on_foreground(Some(FORTNITE_EXE));
         s
     }
@@ -294,7 +302,7 @@ mod tests {
 
     #[test]
     fn starts_on_default_profile() {
-        let s = Switcher::new(&Config::default());
+        let s = Switcher::new(&classic());
         assert_eq!(s.shown(), profile("Classic Dot"));
         assert!(!s.in_game());
     }
@@ -323,14 +331,14 @@ mod tests {
 
     #[test]
     fn exe_match_is_case_insensitive() {
-        let mut s = Switcher::new(&Config::default());
+        let mut s = Switcher::new(&classic());
         s.on_foreground(Some("fortniteclient-win64-shipping.EXE"));
         assert!(s.in_game());
     }
 
     #[test]
     fn slot_keys_do_nothing_outside_the_game() {
-        let mut s = Switcher::new(&Config::default());
+        let mut s = Switcher::new(&classic());
         s.on_foreground(Some("Discord.exe"));
         assert!(!press(&mut s, Key::Char('1')));
         assert_eq!(s.shown(), profile("Classic Dot"));
@@ -362,7 +370,7 @@ mod tests {
 
     #[test]
     fn disabled_rule_is_ignored() {
-        let mut config = Config::default();
+        let mut config = classic();
         config.game_rules[0].enabled = false;
         let mut s = Switcher::new(&config);
         s.on_foreground(Some(FORTNITE_EXE));
@@ -392,7 +400,7 @@ mod tests {
 
     #[test]
     fn aim_toggle_flips_on_each_press() {
-        let mut config = Config::default();
+        let mut config = classic();
         config.aim_action.mode = AimMode::Toggle;
         let mut s = Switcher::new(&config);
         s.on_foreground(Some(FORTNITE_EXE));
@@ -404,7 +412,7 @@ mod tests {
 
     #[test]
     fn aim_toggle_ignores_key_auto_repeat() {
-        let mut config = Config::default();
+        let mut config = classic();
         config.aim_action.mode = AimMode::Toggle;
         config.aim_action.button = "Alt".into();
         let mut s = Switcher::new(&config);
@@ -418,7 +426,7 @@ mod tests {
 
     #[test]
     fn aim_toggle_resets_when_the_game_loses_focus() {
-        let mut config = Config::default();
+        let mut config = classic();
         config.aim_action.mode = AimMode::Toggle;
         let mut s = Switcher::new(&config);
         s.on_foreground(Some(FORTNITE_EXE));
@@ -430,7 +438,7 @@ mod tests {
 
     #[test]
     fn aim_hide_hides_while_held() {
-        let mut config = Config::default();
+        let mut config = classic();
         config.aim_action.action = AimActionKind::Hide;
         let mut s = Switcher::new(&config);
         s.on_foreground(Some(FORTNITE_EXE));
@@ -442,7 +450,7 @@ mod tests {
 
     #[test]
     fn aim_only_in_games_ignores_desktop_clicks() {
-        let mut s = Switcher::new(&Config::default());
+        let mut s = Switcher::new(&classic());
         s.on_foreground(Some("explorer.exe"));
         assert!(!s.on_key(RMB, true));
         assert_eq!(s.shown(), profile("Classic Dot"));
@@ -450,7 +458,7 @@ mod tests {
 
     #[test]
     fn aim_everywhere_when_not_only_in_games() {
-        let mut config = Config::default();
+        let mut config = classic();
         config.aim_action.only_in_games = false;
         let mut s = Switcher::new(&config);
         s.on_foreground(Some("explorer.exe"));
@@ -465,7 +473,7 @@ mod tests {
                 enabled: false,
                 ..AimAction::default()
             },
-            ..Config::default()
+            ..classic()
         };
         let mut s = Switcher::new(&config);
         s.on_foreground(Some(FORTNITE_EXE));
@@ -475,7 +483,7 @@ mod tests {
 
     #[test]
     fn aim_button_can_be_a_key() {
-        let mut config = Config::default();
+        let mut config = classic();
         config.aim_action.button = "Alt".into();
         let mut s = Switcher::new(&config);
         s.on_foreground(Some(FORTNITE_EXE));
@@ -494,7 +502,7 @@ mod tests {
     }
 
     fn wheel_config() -> Config {
-        let mut config = Config::default();
+        let mut config = classic();
         config.game_rules[0].track_mouse_wheel = true;
         config
     }
@@ -545,7 +553,7 @@ mod tests {
 
     #[test]
     fn next_profile_wraps_around() {
-        let mut s = Switcher::new(&Config::default());
+        let mut s = Switcher::new(&classic());
         for _ in 0..12 {
             s.next_profile();
         }
@@ -554,7 +562,7 @@ mod tests {
 
     #[test]
     fn first_matching_binding_wins_and_custom_rules_work() {
-        let mut config = Config::default();
+        let mut config = classic();
         config.game_rules[0].bindings.insert(
             0,
             Binding {

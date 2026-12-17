@@ -114,13 +114,22 @@ pub fn default_config() -> Config {
         version: crate::config::CONFIG_VERSION,
         default_profile: "Classic Dot".into(),
         display_mode: DisplayMode::Overlay,
+        show_crosshair: true,
         hide_from_capture: false,
         start_with_windows: false,
         monitor: "primary".into(),
         scale_with_dpi: true,
         hotkeys: Hotkeys::default(),
-        aim_action: AimAction::default(),
-        game_rules: vec![fortnite_rule()],
+        // New installs start simple: the crosshair you pick is the one you
+        // see. Weapon slots and the aiming dot are one switch away.
+        aim_action: AimAction {
+            enabled: false,
+            ..AimAction::default()
+        },
+        game_rules: vec![GameRule {
+            enabled: false,
+            ..fortnite_rule()
+        }],
         profiles: all().into_iter().map(|p| p.profile).collect(),
     }
 }
@@ -281,7 +290,13 @@ mod tests {
         assert_eq!(config.profiles.len(), 12);
         assert_eq!(config.default_profile, "Classic Dot");
         assert_eq!(config.aim_action.switch_to, "Micro Dot (ADS)");
-        assert_eq!(config.game_rules, [fortnite_rule()]);
+        let rule = GameRule {
+            enabled: false,
+            ..fortnite_rule()
+        };
+        assert_eq!(config.game_rules, [rule]);
+        assert!(!config.aim_action.enabled);
+        assert!(config.show_crosshair);
         config.validate().expect("default config must validate");
     }
 
