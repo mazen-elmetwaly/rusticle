@@ -1,9 +1,10 @@
 //! `rusticle.exe`: overlay mode by default, settings mode with `--settings`.
 //!
-//! Phase 1: overlay mode only, with a hardcoded cross. Settings arrive in Phase 5.
+//! Overlay mode only for now; settings mode arrives in Phase 5.
 
 #![windows_subsystem = "windows"]
 
+mod config_file;
 mod overlay;
 
 fn main() {

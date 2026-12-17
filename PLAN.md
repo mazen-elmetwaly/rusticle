@@ -368,10 +368,10 @@ Claude Code: do one phase at a time. Don't start the next phase until every ✅ 
 - ✅ Visible over a borderless window; clicks pass through; not in Alt+Tab or the taskbar; ~0% CPU
 
 ### Phase 2: Config + renderer
-- [ ] `core::config` (serde, defaults, validation), `core::render` with all shapes (cross, dot, circle, square), outline, AA toggle and PNG
-- [ ] `core::presets` with all 12 presets from §4.2.1 + the default Fortnite game rule; first run creates profiles from them
-- [ ] Hot reload via the named event plus file change
-- [ ] Unit tests: bounding box, center pixel, symmetry, outline, scaling at 100/125/150/200%, every preset fits 64×64
+- [x] `core::config` (serde, defaults, validation), `core::render` with all shapes (cross, dot, circle, square), outline, AA toggle and PNG
+- [x] `core::presets` with all 12 presets from §4.2.1 + the default Fortnite game rule; first run creates profiles from them
+- [x] Hot reload via the named event plus file change
+- [x] Unit tests: bounding box, center pixel, symmetry, outline, scaling at 100/125/150/200%, every preset fits 64×64
 - ✅ Editing the TOML by hand updates the crosshair in < 1 s; a broken file doesn't crash the app; all presets look right on screen
 
 ### Phase 3: Tray, single instance, hotkeys

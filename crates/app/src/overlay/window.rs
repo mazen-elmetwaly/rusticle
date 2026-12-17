@@ -2,26 +2,34 @@
 //!
 //! Every Win32 handle is owned by a small RAII type that frees it on drop.
 
+use std::time::Instant;
+
 use anyhow::Context as _;
-use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, POINT, SIZE, WPARAM};
+use rusticle_core::render::Rendered;
+use windows::Win32::Foundation::{
+    COLORREF, HANDLE, HINSTANCE, HWND, LPARAM, LRESULT, POINT, SIZE, WAIT_TIMEOUT, WPARAM,
+};
 use windows::Win32::Graphics::Gdi::{
     AC_SRC_ALPHA, AC_SRC_OVER, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION,
     CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, HBITMAP,
     HDC, HGDIOBJ, ReleaseDC, SelectObject,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Threading::INFINITE;
 use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, MB_ICONERROR,
-    MB_OK, MSG, MessageBoxW, PostQuitMessage, RegisterClassW, SW_SHOWNOACTIVATE, ShowWindow,
-    TranslateMessage, ULW_ALPHA, UnregisterClassW, UpdateLayeredWindow, WM_DESTROY, WNDCLASSW,
-    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, MB_ICONERROR, MB_OK, MSG,
+    MessageBoxW, MsgWaitForMultipleObjects, PM_REMOVE, PeekMessageW, PostQuitMessage, QS_ALLINPUT,
+    RegisterClassW, SW_SHOWNOACTIVATE, ShowWindow, TranslateMessage, ULW_ALPHA, UnregisterClassW,
+    UpdateLayeredWindow, WM_DESTROY, WM_QUIT, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
 };
 use windows::core::{Error, HSTRING, PCWSTR, w};
 
-use super::Pixmap;
+/// The crosshair bitmap type the window displays.
+type Pixmap = Rendered;
 
 const CLASS_NAME: PCWSTR = w!("RusticleOverlay");
 
@@ -41,23 +49,52 @@ pub fn show_error(message: &str) {
     unsafe { MessageBoxW(None, &text, w!("Rusticle"), MB_OK | MB_ICONERROR) };
 }
 
-/// Pumps messages until `WM_QUIT`. The thread sleeps inside `GetMessageW`,
-/// so idle CPU is zero.
-pub fn run_message_loop() -> anyhow::Result<()> {
+/// Why the event loop woke up (other than a window message).
+pub enum Wake {
+    /// `handles[i]` was signalled.
+    Handle(usize),
+    /// The deadline set by the callback passed.
+    Deadline,
+}
+
+/// Pumps window messages until `WM_QUIT`, and calls `on_wake` when one of
+/// `handles` is signalled or the optional deadline (which `on_wake` may set)
+/// passes. The thread sleeps in `MsgWaitForMultipleObjects` in between, so
+/// idle CPU is zero and nothing polls.
+pub fn run_event_loop(
+    handles: &[HANDLE],
+    mut on_wake: impl FnMut(Wake, &mut Option<Instant>),
+) -> anyhow::Result<()> {
+    let count = u32::try_from(handles.len())?;
+    let mut deadline: Option<Instant> = None;
     let mut msg = MSG::default();
     loop {
-        // SAFETY: `msg` is a valid, writable MSG for the duration of the call.
-        let result = unsafe { GetMessageW(&mut msg, None, 0, 0) };
-        match result.0 {
-            0 => return Ok(()),
-            -1 => return Err(Error::from_thread()).context("GetMessageW"),
-            _ => {
-                // SAFETY: `msg` was just filled in by GetMessageW.
+        let timeout = deadline.map_or(INFINITE, |d| {
+            let ms = d.saturating_duration_since(Instant::now()).as_millis();
+            u32::try_from(ms).unwrap_or(INFINITE - 1)
+        });
+        // SAFETY: `handles` are live kernel handles owned by the caller for
+        // the whole loop.
+        let woke = unsafe { MsgWaitForMultipleObjects(Some(handles), false, timeout, QS_ALLINPUT) };
+        if woke == WAIT_TIMEOUT {
+            deadline = None;
+            on_wake(Wake::Deadline, &mut deadline);
+        } else if woke.0 < count {
+            on_wake(Wake::Handle(woke.0 as usize), &mut deadline);
+        } else if woke.0 == count {
+            // SAFETY: `msg` is a valid, writable MSG for each call.
+            while unsafe { PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE) }.as_bool() {
+                if msg.message == WM_QUIT {
+                    return Ok(());
+                }
+                // SAFETY: `msg` was just filled in by PeekMessageW.
                 unsafe {
                     let _ = TranslateMessage(&msg);
                     DispatchMessageW(&msg);
                 }
             }
+        } else {
+            return Err(Error::from_thread()).context("MsgWaitForMultipleObjects");
         }
     }
 }
