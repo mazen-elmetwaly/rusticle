@@ -50,12 +50,12 @@ pub fn run() -> anyhow::Result<()> {
     };
     let mut viewport = egui::ViewportBuilder::default()
         .with_title(TITLE)
-        .with_inner_size([860.0, 620.0])
-        .with_min_inner_size([680.0, 460.0]);
+        .with_inner_size([940.0, 790.0])
+        .with_min_inner_size([760.0, 560.0]);
     // Debug screenshot runs use a tall window so whole tabs fit in one image.
     #[cfg(debug_assertions)]
     if std::env::var_os("RUSTICLE_SHOT_DIR").is_some() {
-        viewport = viewport.with_inner_size([860.0, 1150.0]);
+        viewport = viewport.with_inner_size([940.0, 1150.0]);
     }
     if let Some(icon) = window_icon() {
         viewport = viewport.with_icon(icon);
@@ -392,7 +392,9 @@ impl SettingsApp {
                 }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button("Open config folder").clicked()
+                // Files are for "More settings"; the simple page stays simple.
+                if self.tab != Tab::Simple
+                    && ui.button("Open config folder").clicked()
                     && let Err(e) = std::process::Command::new("explorer.exe")
                         .arg(&self.data_dir)
                         .spawn()

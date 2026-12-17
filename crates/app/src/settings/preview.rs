@@ -127,13 +127,14 @@ impl Previews {
         })
     }
 
-    /// A simple-page tile for `look`, rendered at 200 % on first use.
+    /// A simple-page tile for `look`, rendered at 300 % on first use so
+    /// the small dots are easy to see (big looks are shrunk to fit).
     pub fn look_thumbnail(&mut self, ctx: &egui::Context, look: &Look) -> Option<TextureHandle> {
         if let Some(tex) = self.looks.get(look) {
             return Some(tex.clone());
         }
         let profile = simple::build(look)?;
-        let r = render::render(&profile, 2.0, None).ok()?;
+        let r = render::render(&profile, 3.0, None).ok()?;
         let name = format!("look-{}-{}-{:?}", look.preset, look.color, look.size);
         let tex = texture(ctx, &name, &r);
         self.looks.insert(*look, tex.clone());
