@@ -364,7 +364,7 @@ Claude Code: do one phase at a time. Don't start the next phase until every ✅ 
 - ✅ `cargo build --release` works and CI is green
 
 ### Phase 1: Crosshair on screen
-- [ ] Layered click-through topmost window with a hardcoded cross
+- [x] Layered click-through topmost window with a hardcoded cross
 - ✅ Visible over a borderless window; clicks pass through; not in Alt+Tab or the taskbar; ~0% CPU
 
 ### Phase 2: Config + renderer

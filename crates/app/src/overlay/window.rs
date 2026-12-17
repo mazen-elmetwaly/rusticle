@@ -1,0 +1,313 @@
+//! The layered, click-through, topmost crosshair window (PLAN.md §7).
+//!
+//! Every Win32 handle is owned by a small RAII type that frees it on drop.
+
+use anyhow::Context as _;
+use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, POINT, SIZE, WPARAM};
+use windows::Win32::Graphics::Gdi::{
+    AC_SRC_ALPHA, AC_SRC_OVER, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION,
+    CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, HBITMAP,
+    HDC, HGDIOBJ, ReleaseDC, SelectObject,
+};
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::UI::HiDpi::{
+    DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, MB_ICONERROR,
+    MB_OK, MSG, MessageBoxW, PostQuitMessage, RegisterClassW, SW_SHOWNOACTIVATE, ShowWindow,
+    TranslateMessage, ULW_ALPHA, UnregisterClassW, UpdateLayeredWindow, WM_DESTROY, WNDCLASSW,
+    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+};
+use windows::core::{Error, HSTRING, PCWSTR, w};
+
+use super::Pixmap;
+
+const CLASS_NAME: PCWSTR = w!("RusticleOverlay");
+
+/// Opts the process into per-monitor v2 DPI awareness, so coordinates are
+/// physical pixels and Windows never bitmap-stretches the crosshair.
+pub fn enable_per_monitor_dpi() {
+    // SAFETY: takes a constant context value, no pointers.
+    // An error only means awareness was already set (e.g. by a manifest),
+    // which is fine, so it is deliberately ignored.
+    let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+}
+
+/// Shows a modal error box. Used when overlay mode cannot start.
+pub fn show_error(message: &str) {
+    let text = HSTRING::from(message);
+    // SAFETY: both strings are valid, NUL-terminated and outlive the call.
+    unsafe { MessageBoxW(None, &text, w!("Rusticle"), MB_OK | MB_ICONERROR) };
+}
+
+/// Pumps messages until `WM_QUIT`. The thread sleeps inside `GetMessageW`,
+/// so idle CPU is zero.
+pub fn run_message_loop() -> anyhow::Result<()> {
+    let mut msg = MSG::default();
+    loop {
+        // SAFETY: `msg` is a valid, writable MSG for the duration of the call.
+        let result = unsafe { GetMessageW(&mut msg, None, 0, 0) };
+        match result.0 {
+            0 => return Ok(()),
+            -1 => return Err(Error::from_thread()).context("GetMessageW"),
+            _ => {
+                // SAFETY: `msg` was just filled in by GetMessageW.
+                unsafe {
+                    let _ = TranslateMessage(&msg);
+                    DispatchMessageW(&msg);
+                }
+            }
+        }
+    }
+}
+
+extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    match msg {
+        WM_DESTROY => {
+            // SAFETY: no arguments besides the exit code.
+            unsafe { PostQuitMessage(0) };
+            LRESULT(0)
+        }
+        // SAFETY: forwards the exact arguments Windows gave us.
+        _ => unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
+    }
+}
+
+/// Registered window class; unregistered on drop.
+struct WindowClass {
+    hinstance: HINSTANCE,
+}
+
+impl WindowClass {
+    fn register() -> anyhow::Result<Self> {
+        // SAFETY: `None` asks for the current exe's module handle; nothing is borrowed.
+        let hinstance: HINSTANCE = unsafe { GetModuleHandleW(None) }
+            .context("GetModuleHandleW")?
+            .into();
+        let class = WNDCLASSW {
+            lpfnWndProc: Some(wndproc),
+            hInstance: hinstance,
+            lpszClassName: CLASS_NAME,
+            ..Default::default()
+        };
+        // SAFETY: `class` is fully initialised and outlives the call;
+        // CLASS_NAME is a static string.
+        if unsafe { RegisterClassW(&class) } == 0 {
+            return Err(Error::from_thread()).context("RegisterClassW");
+        }
+        Ok(Self { hinstance })
+    }
+}
+
+impl Drop for WindowClass {
+    fn drop(&mut self) {
+        // SAFETY: the class was registered by `register`; its only window is
+        // destroyed first because `OverlayWindow::drop` runs before its fields drop.
+        let _ = unsafe { UnregisterClassW(CLASS_NAME, Some(self.hinstance)) };
+    }
+}
+
+/// The crosshair window. Destroyed on drop.
+pub struct OverlayWindow {
+    hwnd: HWND,
+    _class: WindowClass,
+}
+
+impl OverlayWindow {
+    pub fn create() -> anyhow::Result<Self> {
+        let class = WindowClass::register()?;
+        // SAFETY: the class is registered; all pointers are static strings or None.
+        let hwnd = unsafe {
+            CreateWindowExW(
+                WS_EX_LAYERED
+                    | WS_EX_TRANSPARENT
+                    | WS_EX_TOPMOST
+                    | WS_EX_TOOLWINDOW
+                    | WS_EX_NOACTIVATE,
+                CLASS_NAME,
+                w!("Rusticle"),
+                WS_POPUP,
+                0,
+                0,
+                0,
+                0,
+                None,
+                None,
+                Some(class.hinstance),
+                None,
+            )
+        }
+        .context("CreateWindowExW")?;
+        Ok(Self {
+            hwnd,
+            _class: class,
+        })
+    }
+
+    /// Puts `pixmap` on screen with its top-left corner at (`x`, `y`) and shows
+    /// the window without activating it. The window is exactly the pixmap's size.
+    pub fn show_pixmap(&self, pixmap: &Pixmap, x: i32, y: i32) -> anyhow::Result<()> {
+        let width = i32::try_from(pixmap.width)?;
+        let height = i32::try_from(pixmap.height)?;
+        let expected = usize::try_from(u64::from(pixmap.width) * u64::from(pixmap.height) * 4)?;
+        anyhow::ensure!(
+            pixmap.bgra.len() == expected,
+            "pixmap buffer has wrong size"
+        );
+
+        let screen = ScreenDc::get()?;
+        let mem = MemoryDc::compatible_with(&screen)?;
+        let dib = DibSection::from_pixmap(&mem, pixmap, width, height)?;
+        let _selected = Selection::select(&mem, dib.0.into());
+
+        let dst = POINT { x, y };
+        let size = SIZE {
+            cx: width,
+            cy: height,
+        };
+        let src = POINT { x: 0, y: 0 };
+        let blend = BLENDFUNCTION {
+            BlendOp: AC_SRC_OVER as u8,
+            BlendFlags: 0,
+            SourceConstantAlpha: 255,
+            AlphaFormat: AC_SRC_ALPHA as u8,
+        };
+        // SAFETY: all handles are live (owned by the guards above) and every
+        // pointer refers to a local that outlives the call.
+        unsafe {
+            UpdateLayeredWindow(
+                self.hwnd,
+                Some(screen.0),
+                Some(&raw const dst),
+                Some(&raw const size),
+                Some(mem.0),
+                Some(&raw const src),
+                COLORREF(0),
+                Some(&raw const blend),
+                ULW_ALPHA,
+            )
+        }
+        .context("UpdateLayeredWindow")?;
+
+        // SAFETY: `self.hwnd` is a live window owned by `self`.
+        let _ = unsafe { ShowWindow(self.hwnd, SW_SHOWNOACTIVATE) };
+        Ok(())
+    }
+}
+
+impl Drop for OverlayWindow {
+    fn drop(&mut self) {
+        // SAFETY: `self.hwnd` was created by `create` and is destroyed once, here.
+        let _ = unsafe { DestroyWindow(self.hwnd) };
+    }
+}
+
+/// The screen DC from `GetDC(NULL)`; released on drop.
+struct ScreenDc(HDC);
+
+impl ScreenDc {
+    fn get() -> anyhow::Result<Self> {
+        // SAFETY: `None` requests the DC for the whole screen.
+        let hdc = unsafe { GetDC(None) };
+        anyhow::ensure!(!hdc.is_invalid(), "GetDC failed");
+        Ok(Self(hdc))
+    }
+}
+
+impl Drop for ScreenDc {
+    fn drop(&mut self) {
+        // SAFETY: the DC came from GetDC(None) and is released exactly once.
+        unsafe { ReleaseDC(None, self.0) };
+    }
+}
+
+/// A memory DC; deleted on drop.
+struct MemoryDc(HDC);
+
+impl MemoryDc {
+    fn compatible_with(screen: &ScreenDc) -> anyhow::Result<Self> {
+        // SAFETY: `screen.0` is a live DC.
+        let hdc = unsafe { CreateCompatibleDC(Some(screen.0)) };
+        anyhow::ensure!(!hdc.is_invalid(), "CreateCompatibleDC failed");
+        Ok(Self(hdc))
+    }
+}
+
+impl Drop for MemoryDc {
+    fn drop(&mut self) {
+        // SAFETY: the DC was created by CreateCompatibleDC and is deleted once.
+        let _ = unsafe { DeleteDC(self.0) };
+    }
+}
+
+/// A 32-bit top-down DIB section holding a copy of a pixmap; deleted on drop.
+struct DibSection(HBITMAP);
+
+impl DibSection {
+    fn from_pixmap(
+        dc: &MemoryDc,
+        pixmap: &Pixmap,
+        width: i32,
+        height: i32,
+    ) -> anyhow::Result<Self> {
+        let info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: u32::try_from(size_of::<BITMAPINFOHEADER>())?,
+                biWidth: width,
+                biHeight: -height, // negative = top-down rows
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut bits: *mut core::ffi::c_void = core::ptr::null_mut();
+        // SAFETY: `info` describes a valid 32 bpp DIB; `bits` is a valid out-pointer.
+        let bitmap =
+            unsafe { CreateDIBSection(Some(dc.0), &info, DIB_RGB_COLORS, &mut bits, None, 0) }
+                .context("CreateDIBSection")?;
+        let dib = Self(bitmap);
+        anyhow::ensure!(!bits.is_null(), "CreateDIBSection returned no pixel buffer");
+        // SAFETY: the DIB buffer is width*height*4 bytes, which equals
+        // `pixmap.bgra.len()` (checked by the caller), and the two buffers don't overlap.
+        unsafe {
+            core::ptr::copy_nonoverlapping(
+                pixmap.bgra.as_ptr(),
+                bits.cast::<u8>(),
+                pixmap.bgra.len(),
+            );
+        }
+        Ok(dib)
+    }
+}
+
+impl Drop for DibSection {
+    fn drop(&mut self) {
+        // SAFETY: the bitmap is no longer selected into a DC (the `Selection`
+        // guard is dropped first) and is deleted once.
+        let _ = unsafe { DeleteObject(self.0.into()) };
+    }
+}
+
+/// Selects a GDI object into a DC and restores the previous one on drop.
+struct Selection {
+    dc: HDC,
+    previous: HGDIOBJ,
+}
+
+impl Selection {
+    fn select(dc: &MemoryDc, object: HGDIOBJ) -> Self {
+        // SAFETY: both the DC and the object are live for this guard's lifetime.
+        let previous = unsafe { SelectObject(dc.0, object) };
+        Self { dc: dc.0, previous }
+    }
+}
+
+impl Drop for Selection {
+    fn drop(&mut self) {
+        // SAFETY: restores the object that was selected before `select`.
+        unsafe { SelectObject(self.dc, self.previous) };
+    }
+}

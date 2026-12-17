@@ -16,7 +16,7 @@ jobs:
     name: fmt, clippy, test, release build
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       # rust-toolchain.toml pins stable + rustfmt + clippy; rustup installs it on first cargo call.
       - name: Show toolchain
