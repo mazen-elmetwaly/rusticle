@@ -380,9 +380,9 @@ Claude Code: do one phase at a time. Don't start the next phase until every ✅ 
 - ✅ Hotkeys work while a game has focus; the hook never blocks input
 
 ### Phase 4: Switcher logic (weapon crosshairs + aim action)
-- [ ] `core::switcher` pure state machine + thorough unit tests (slot keys, wheel tracking, aim action hide/switch with hold/toggle, foreground filtering, `__hidden__`)
-- [ ] Foreground-exe tracking via WinEvent hook
-- [ ] Per-profile bitmap cache
+- [x] `core::switcher` pure state machine + thorough unit tests (slot keys, wheel tracking, aim action hide/switch with hold/toggle, foreground filtering, `__hidden__`)
+- [x] Foreground-exe tracking via WinEvent hook
+- [x] Per-profile bitmap cache
 - ✅ In Fortnite (or a test exe renamed to match), keys 1–5 switch crosshairs instantly; right-click swaps to the ADS dot (or hides, if set); nothing happens when another app is focused
 
 ### Phase 5: Settings app (egui)

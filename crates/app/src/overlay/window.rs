@@ -11,8 +11,8 @@ use windows::Win32::Foundation::{
 };
 use windows::Win32::Graphics::Gdi::{
     AC_SRC_ALPHA, AC_SRC_OVER, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION,
-    CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, HBITMAP,
-    HDC, HGDIOBJ, ReleaseDC, SelectObject,
+    CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS, DeleteDC, DeleteObject, HBITMAP, HDC,
+    HGDIOBJ, SelectObject,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::INFINITE;
@@ -229,26 +229,14 @@ impl OverlayWindow {
         let _ = unsafe { ShowWindow(self.hwnd, cmd) };
     }
 
-    /// Puts `pixmap` into the window with its top-left corner at (`x`, `y`).
-    /// The window becomes exactly the pixmap's size. Visibility is unchanged.
-    pub fn set_pixmap(&self, pixmap: &Pixmap, x: i32, y: i32) -> anyhow::Result<()> {
-        let width = i32::try_from(pixmap.width)?;
-        let height = i32::try_from(pixmap.height)?;
-        let expected = usize::try_from(u64::from(pixmap.width) * u64::from(pixmap.height) * 4)?;
-        anyhow::ensure!(
-            pixmap.bgra.len() == expected,
-            "pixmap buffer has wrong size"
-        );
-
-        let screen = ScreenDc::get()?;
-        let mem = MemoryDc::compatible_with(&screen)?;
-        let dib = DibSection::from_pixmap(&mem, pixmap, width, height)?;
-        let _selected = Selection::select(&mem, dib.0.into());
-
+    /// Shows a cached bitmap with its top-left corner at (`x`, `y`). The
+    /// window becomes exactly the bitmap's size. Visibility is unchanged.
+    /// This is the whole cost of a weapon switch: one `UpdateLayeredWindow`.
+    pub fn show_bitmap(&self, bitmap: &CachedBitmap, x: i32, y: i32) -> anyhow::Result<()> {
         let dst = POINT { x, y };
         let size = SIZE {
-            cx: width,
-            cy: height,
+            cx: bitmap.width,
+            cy: bitmap.height,
         };
         let src = POINT { x: 0, y: 0 };
         let blend = BLENDFUNCTION {
@@ -257,15 +245,16 @@ impl OverlayWindow {
             SourceConstantAlpha: 255,
             AlphaFormat: AC_SRC_ALPHA as u8,
         };
-        // SAFETY: all handles are live (owned by the guards above) and every
-        // pointer refers to a local that outlives the call.
+        // SAFETY: the window and the bitmap's DC are live (owned by `self` and
+        // `bitmap`); every pointer refers to a local that outlives the call.
+        // A null destination DC means "use the screen's default palette".
         unsafe {
             UpdateLayeredWindow(
                 self.hwnd,
-                Some(screen.0),
+                None,
                 Some(&raw const dst),
                 Some(&raw const size),
-                Some(mem.0),
+                Some(bitmap.dc.0),
                 Some(&raw const src),
                 COLORREF(0),
                 Some(&raw const blend),
@@ -284,22 +273,44 @@ impl Drop for OverlayWindow {
     }
 }
 
-/// The screen DC from `GetDC(NULL)`; released on drop.
-struct ScreenDc(HDC);
-
-impl ScreenDc {
-    fn get() -> anyhow::Result<Self> {
-        // SAFETY: `None` requests the DC for the whole screen.
-        let hdc = unsafe { GetDC(None) };
-        anyhow::ensure!(!hdc.is_invalid(), "GetDC failed");
-        Ok(Self(hdc))
-    }
+/// A rendered crosshair turned into GDI objects once: a DIB section already
+/// selected into its own memory DC, ready for `UpdateLayeredWindow`.
+/// Field order is the drop order: deselect, delete the DIB, delete the DC.
+pub struct CachedBitmap {
+    _selection: Selection,
+    _dib: DibSection,
+    dc: MemoryDc,
+    width: i32,
+    height: i32,
 }
 
-impl Drop for ScreenDc {
-    fn drop(&mut self) {
-        // SAFETY: the DC came from GetDC(None) and is released exactly once.
-        unsafe { ReleaseDC(None, self.0) };
+impl CachedBitmap {
+    pub fn new(pixmap: &Pixmap) -> anyhow::Result<Self> {
+        let width = i32::try_from(pixmap.width)?;
+        let height = i32::try_from(pixmap.height)?;
+        let expected = usize::try_from(u64::from(pixmap.width) * u64::from(pixmap.height) * 4)?;
+        anyhow::ensure!(
+            pixmap.bgra.len() == expected,
+            "pixmap buffer has wrong size"
+        );
+        let dc = MemoryDc::for_screen()?;
+        let dib = DibSection::from_pixmap(&dc, pixmap, width, height)?;
+        let selection = Selection::select(&dc, dib.0.into());
+        Ok(Self {
+            _selection: selection,
+            _dib: dib,
+            dc,
+            width,
+            height,
+        })
+    }
+
+    pub fn width(&self) -> u32 {
+        self.width.unsigned_abs()
+    }
+
+    pub fn height(&self) -> u32 {
+        self.height.unsigned_abs()
     }
 }
 
@@ -307,9 +318,10 @@ impl Drop for ScreenDc {
 struct MemoryDc(HDC);
 
 impl MemoryDc {
-    fn compatible_with(screen: &ScreenDc) -> anyhow::Result<Self> {
-        // SAFETY: `screen.0` is a live DC.
-        let hdc = unsafe { CreateCompatibleDC(Some(screen.0)) };
+    /// A memory DC compatible with the screen.
+    fn for_screen() -> anyhow::Result<Self> {
+        // SAFETY: `None` = compatible with the application's current screen.
+        let hdc = unsafe { CreateCompatibleDC(None) };
         anyhow::ensure!(!hdc.is_invalid(), "CreateCompatibleDC failed");
         Ok(Self(hdc))
     }
@@ -367,7 +379,7 @@ impl DibSection {
 impl Drop for DibSection {
     fn drop(&mut self) {
         // SAFETY: the bitmap is no longer selected into a DC (the `Selection`
-        // guard is dropped first) and is deleted once.
+        // field of `CachedBitmap` is dropped first) and is deleted once.
         let _ = unsafe { DeleteObject(self.0.into()) };
     }
 }

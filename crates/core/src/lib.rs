@@ -10,3 +10,4 @@ pub mod hotkeys;
 pub mod keys;
 pub mod presets;
 pub mod render;
+pub mod switcher;

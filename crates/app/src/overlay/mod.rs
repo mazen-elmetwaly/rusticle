@@ -1,10 +1,11 @@
 //! Overlay mode: a tiny layered window that shows the crosshair, plus the
-//! tray icon, passive input hooks and global hotkeys.
+//! tray icon, passive input hooks, foreground tracking and global hotkeys.
 //!
 //! All `unsafe` Win32 code of the app lives under this module (CLAUDE.md).
-//! There is no render loop: the crosshair is drawn when something changes,
-//! otherwise the thread sleeps waiting for messages or a reload signal.
+//! There is no render loop: every profile is rasterized once into a cached
+//! bitmap; a weapon switch only calls `UpdateLayeredWindow`.
 
+mod foreground;
 mod input;
 pub mod instance;
 mod monitor;
@@ -12,6 +13,7 @@ mod reload;
 mod tray;
 mod window;
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -19,6 +21,7 @@ use anyhow::Context as _;
 use rusticle_core::config::{Config, Profile};
 use rusticle_core::hotkeys::{HotkeyAction, HotkeyMatcher};
 use rusticle_core::render::{self, RgbaImage};
+use rusticle_core::switcher::{Shown, Switcher};
 
 use crate::config_file::{self, Loaded};
 
@@ -45,20 +48,31 @@ pub fn run(_instance: instance::InstanceGuard) -> anyhow::Result<()> {
 
     let window = window::OverlayWindow::create().context("create overlay window")?;
     input::set_target(window.hwnd());
+    let mut exe_lookup = foreground::ExeLookup::default();
+    let foreground_exe = exe_lookup.exe_for_window(foreground::current_window().0 as usize);
+
     let mut overlay = Overlay {
         keyboard_hook: Some(input::install_keyboard()?),
         mouse_hook: None,
+        _foreground_hook: foreground::install()?,
         tray: tray::Tray::new(true)?,
+        cache: HashMap::new(),
         window,
         hotkeys: HotkeyMatcher::new(&config.hotkeys),
-        active: config.default_profile.clone(),
-        visible: true,
+        switcher: Switcher::new(&config),
+        exe_lookup,
+        foreground_exe,
+        applied: None,
+        user_visible: true,
         data_dir,
         config,
     };
+    overlay
+        .switcher
+        .on_foreground(overlay.foreground_exe.as_deref());
     overlay.update_mouse_hook();
-    overlay.redraw().context("draw crosshair")?;
-    overlay.window.set_visible(true);
+    overlay.rebuild_cache().context("draw crosshairs")?;
+    overlay.apply(true);
 
     let reload_event = reload::ReloadEvent::create()?;
     let dir_watch = reload::DirWatch::new(&overlay.data_dir)?;
@@ -79,78 +93,118 @@ pub fn run(_instance: instance::InstanceGuard) -> anyhow::Result<()> {
             msg,
             wparam,
             lparam,
-        } => overlay.on_input(msg, wparam, lparam),
+        } => overlay.on_app_message(msg, wparam, lparam),
         window::Wake::MessagesHandled => overlay.on_tray(),
     })
     .context("message loop")
+}
+
+/// A profile's bitmap and where its window goes.
+struct Cached {
+    bitmap: window::CachedBitmap,
+    x: i32,
+    y: i32,
 }
 
 /// Field order matters: hooks and tray are dropped before the window.
 struct Overlay {
     keyboard_hook: Option<input::Hook>,
     mouse_hook: Option<input::Hook>,
+    _foreground_hook: foreground::ForegroundHook,
     tray: tray::Tray,
+    /// One ready-to-show bitmap per profile name.
+    cache: HashMap<String, Cached>,
     window: window::OverlayWindow,
     hotkeys: HotkeyMatcher,
-    /// Name of the profile currently shown (changes with "next profile").
-    active: String,
-    visible: bool,
+    switcher: Switcher,
+    exe_lookup: foreground::ExeLookup,
+    foreground_exe: Option<String>,
+    /// What is on screen now (None = nothing applied yet).
+    applied: Option<Shown>,
+    /// The user's show/hide choice (tray / F8), independent of the switcher.
+    user_visible: bool,
     data_dir: PathBuf,
     config: Config,
 }
 
 impl Overlay {
-    fn on_input(&mut self, msg: u32, wparam: usize, lparam: isize) {
-        let Some(input::InputEvent::Key { key, down }) = input::decode(msg, wparam, lparam) else {
-            return; // wheel tracking arrives with the switcher in Phase 4
-        };
-        match self.hotkeys.on_key(key, down) {
-            Some(HotkeyAction::ToggleVisible) => self.set_visible(!self.visible),
-            Some(HotkeyAction::NextProfile) => self.next_profile(),
-            Some(HotkeyAction::OpenSettings) => open_settings(),
-            None => {}
+    fn on_app_message(&mut self, msg: u32, wparam: usize, lparam: isize) {
+        if msg == input::WM_APP_FOREGROUND {
+            self.foreground_exe = self.exe_lookup.exe_for_window(wparam);
+            if self.switcher.on_foreground(self.foreground_exe.as_deref()) {
+                self.apply(false);
+            }
+            return;
+        }
+        match input::decode(msg, wparam, lparam) {
+            Some(input::InputEvent::Key { key, down }) => {
+                match self.hotkeys.on_key(key, down) {
+                    Some(HotkeyAction::ToggleVisible) => self.set_user_visible(!self.user_visible),
+                    Some(HotkeyAction::NextProfile) => {
+                        if self.switcher.next_profile() {
+                            self.apply(false);
+                        }
+                    }
+                    Some(HotkeyAction::OpenSettings) => open_settings(),
+                    None => {}
+                }
+                if self.switcher.on_key(key, down) {
+                    self.apply(false);
+                }
+            }
+            Some(input::InputEvent::Wheel(delta)) if self.switcher.on_wheel(delta) => {
+                self.apply(false);
+            }
+            Some(input::InputEvent::Wheel(_)) | None => {}
         }
     }
 
     fn on_tray(&mut self) {
         while let Some(command) = tray::Tray::next_command() {
             match command {
-                tray::TrayCommand::ToggleVisible => self.set_visible(!self.visible),
+                tray::TrayCommand::ToggleVisible => self.set_user_visible(!self.user_visible),
                 tray::TrayCommand::OpenSettings => open_settings(),
                 tray::TrayCommand::Quit => window::quit(),
             }
         }
     }
 
-    fn set_visible(&mut self, visible: bool) {
-        self.visible = visible;
-        self.window.set_visible(visible);
+    fn set_user_visible(&mut self, visible: bool) {
+        self.user_visible = visible;
         self.tray.set_visible(visible);
+        let has_crosshair = matches!(self.applied, Some(Shown::Profile(_)));
+        self.window.set_visible(visible && has_crosshair);
     }
 
-    /// Shows the profile after the active one (wrapping around).
-    fn next_profile(&mut self) {
-        let profiles = &self.config.profiles;
-        let current = profiles.iter().position(|p| p.name == self.active);
-        let next = current.map_or(0, |i| (i + 1) % profiles.len());
-        if let Some(profile) = profiles.get(next) {
-            self.active = profile.name.clone();
-            if let Err(e) = self.redraw() {
-                log::warn!("redraw failed: {e:#}");
-            }
+    /// Puts what the switcher wants on screen. Without `force`, does nothing
+    /// if that is already shown.
+    fn apply(&mut self, force: bool) {
+        let shown = self.switcher.shown();
+        if !force && self.applied.as_ref() == Some(&shown) {
+            return;
         }
+        match &shown {
+            Shown::Hidden => self.window.set_visible(false),
+            Shown::Profile(name) => match self.cache.get(name) {
+                Some(c) => {
+                    if let Err(e) = self.window.show_bitmap(&c.bitmap, c.x, c.y) {
+                        log::warn!("show {name:?}: {e:#}");
+                    }
+                    self.window.set_visible(self.user_visible);
+                }
+                None => {
+                    log::warn!("no bitmap for profile {name:?}");
+                    self.window.set_visible(false);
+                }
+            },
+        }
+        self.applied = Some(shown);
     }
 
     /// The mouse hook is only installed when something needs mouse input,
     /// so mouse movement costs nothing otherwise.
     fn update_mouse_hook(&mut self) {
-        let config = &self.config;
-        let needed = self.hotkeys.needs_mouse()
-            || config.aim_action.enabled
-            || config
-                .game_rules
-                .iter()
-                .any(|r| r.enabled && r.track_mouse_wheel);
+        let needed = self.hotkeys.needs_mouse() || self.switcher.needs_mouse();
         match (needed, self.mouse_hook.is_some()) {
             (true, false) => match input::install_mouse() {
                 Ok(hook) => self.mouse_hook = Some(hook),
@@ -167,46 +221,57 @@ impl Overlay {
         match config_file::reload(&self.data_dir) {
             Ok(config) if config == self.config => {}
             Ok(config) => {
-                let default_changed = config.default_profile != self.config.default_profile;
-                if default_changed || config.profile(&self.active).is_none() {
-                    self.active = config.default_profile.clone();
-                }
                 self.hotkeys = HotkeyMatcher::new(&config.hotkeys);
+                self.switcher = Switcher::new(&config);
+                self.switcher.on_foreground(self.foreground_exe.as_deref());
                 self.config = config;
                 self.update_mouse_hook();
                 if self.keyboard_hook.is_none() {
                     self.keyboard_hook = input::install_keyboard().ok();
                 }
-                if let Err(e) = self.redraw() {
+                if let Err(e) = self.rebuild_cache() {
                     log::warn!("redraw failed: {e:#}");
                 }
+                self.apply(true);
             }
             Err(e) => log::warn!("config not reloaded: {e:#}"),
         }
     }
 
-    /// Renders the active profile and places it on the primary monitor.
-    fn redraw(&self) -> anyhow::Result<()> {
-        let config = &self.config;
-        let profile = config
-            .profile(&self.active)
-            .or_else(|| config.profile(&config.default_profile))
-            .with_context(|| format!("profile {:?} not found", self.active))?;
-
+    /// Rasterizes every profile once for the primary monitor. A profile that
+    /// fails is logged and skipped.
+    fn rebuild_cache(&mut self) -> anyhow::Result<()> {
         let monitor = monitor::primary().context("find primary monitor")?;
-        let scale = if config.scale_with_dpi {
+        let scale = if self.config.scale_with_dpi {
             monitor.scale
         } else {
             1.0
         };
+        let mut cache = HashMap::with_capacity(self.config.profiles.len());
+        for profile in &self.config.profiles {
+            match self.render_profile(profile, scale, &monitor.rect) {
+                Ok(cached) => {
+                    cache.insert(profile.name.clone(), cached);
+                }
+                Err(e) => log::warn!("profile {:?} not drawn: {e:#}", profile.name),
+            }
+        }
+        self.cache = cache;
+        Ok(())
+    }
 
+    fn render_profile(
+        &self,
+        profile: &Profile,
+        scale: f32,
+        screen: &windows::Win32::Foundation::RECT,
+    ) -> anyhow::Result<Cached> {
         let image = self.load_image(profile);
         let rendered = render::render(profile, scale, image.as_ref())?;
-
+        let bitmap = window::CachedBitmap::new(&rendered)?;
         let offset = profile.offset.map(|v| (v as f32 * scale).round() as i32);
-        let (x, y) =
-            monitor::centered_origin(&monitor.rect, rendered.width, rendered.height, offset);
-        self.window.set_pixmap(&rendered, x, y)
+        let (x, y) = monitor::centered_origin(screen, bitmap.width(), bitmap.height(), offset);
+        Ok(Cached { bitmap, x, y })
     }
 
     /// Loads the profile's custom PNG, if it has one. Failure is logged and

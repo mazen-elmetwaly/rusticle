@@ -23,6 +23,8 @@ pub const WM_APP_KEY: u32 = WM_APP + 1;
 /// Posted for each mouse button/wheel event: `wparam` = [`MouseCode`],
 /// `lparam` = 1 down / 0 up, or the signed wheel delta.
 pub const WM_APP_MOUSE: u32 = WM_APP + 2;
+/// Posted on every foreground window change: `wparam` = the new HWND.
+pub const WM_APP_FOREGROUND: u32 = WM_APP + 3;
 
 const MOUSE_LEFT: usize = 1;
 const MOUSE_RIGHT: usize = 2;
@@ -64,7 +66,9 @@ pub fn install_mouse() -> anyhow::Result<Hook> {
     Ok(Hook(hook))
 }
 
-fn post(msg: u32, wparam: usize, lparam: isize) {
+/// Queues a message to the overlay window. Safe to call from hook callbacks:
+/// it never allocates or blocks.
+pub fn post(msg: u32, wparam: usize, lparam: isize) {
     let target = TARGET.load(Ordering::Acquire);
     if target != 0 {
         // SAFETY: PostMessageW only queues the message; a stale handle makes
