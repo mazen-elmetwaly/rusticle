@@ -15,6 +15,7 @@ mod keybind;
 mod preview;
 mod profiles;
 mod simple;
+mod theme;
 
 use std::path::PathBuf;
 use std::sync::mpsc;
@@ -71,6 +72,7 @@ pub fn run() -> anyhow::Result<()> {
         options,
         Box::new(move |cc| {
             cc.egui_ctx.set_fonts(fonts);
+            theme::apply(&cc.egui_ctx);
             Ok(Box::new(SettingsApp::new(
                 config,
                 data_dir,
@@ -105,6 +107,8 @@ fn system_fonts() -> anyhow::Result<egui::FontDefinitions> {
     let ui = loaded("ui", "segoeui.ttf");
     let mono = loaded("mono", "consola.ttf");
     let symbols = loaded("symbols", "seguisym.ttf");
+    // Headings: Bahnschrift ships with Windows 10 1709+ and 11.
+    let display = loaded("display", "bahnschrift.ttf");
     if !ui {
         anyhow::bail!("could not load the Segoe UI font from {}", dir.display());
     }
@@ -123,6 +127,10 @@ fn system_fonts() -> anyhow::Result<egui::FontDefinitions> {
     defs.families.insert(
         egui::FontFamily::Monospace,
         chain(if mono { "mono" } else { "ui" }),
+    );
+    defs.families.insert(
+        theme::display(),
+        chain(if display { "display" } else { "ui" }),
     );
     Ok(defs)
 }
@@ -417,19 +425,27 @@ impl eframe::App for SettingsApp {
         self.clamp_selection();
 
         if self.tab == Tab::Simple {
-            egui::Panel::top("simple_header").show(ui, |ui| simple::header(self, ui));
+            egui::Panel::top("simple_header")
+                .frame(simple::header_frame())
+                .show_separator_line(false)
+                .show(ui, |ui| simple::header(self, ui));
             egui::Panel::bottom("status").show(ui, |ui| {
                 ui.add_space(2.0);
                 self.status_bar(ui);
             });
-            egui::Panel::bottom("simple_footer").show(ui, |ui| simple::footer(self, ui));
-            egui::CentralPanel::default().show(ui, |ui| simple::show(self, ui));
+            egui::Panel::bottom("simple_footer")
+                .frame(simple::footer_frame())
+                .show_separator_line(false)
+                .show(ui, |ui| simple::footer(self, ui));
+            egui::CentralPanel::default()
+                .frame(simple::body_frame())
+                .show(ui, |ui| simple::show(self, ui));
         } else {
             egui::Panel::top("tabs").show(ui, |ui| {
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
                     if ui
-                        .button(egui::RichText::new("‹ Back").heading())
+                        .button(egui::RichText::new("Back").heading())
                         .on_hover_text("Back to the simple page")
                         .clicked()
                     {

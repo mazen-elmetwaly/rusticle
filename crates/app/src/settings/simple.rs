@@ -1,15 +1,19 @@
 //! The simple page: the first thing everyone sees. Pick a crosshair, a
 //! colour and a size; two switches; everything else is behind
-//! "More settings ›". The rules live in `rusticle_core::simple`.
+//! "More settings". The rules live in `rusticle_core::simple`; the look in
+//! `theme` (Sun = picked, Go = on).
 
 use std::collections::HashMap;
 
-use eframe::egui::{self, Color32, RichText, Sense, Stroke, TextureHandle, vec2};
+use eframe::egui::{
+    self, Color32, FontId, Rect, RichText, Sense, Stroke, TextureHandle, pos2, vec2,
+};
 use rusticle_core::config::{Color, Profile};
 use rusticle_core::presets;
 use rusticle_core::simple::{self, Look, PALETTE, Size, Target};
 
-use super::preview::{self, Backdrop};
+use super::preview;
+use super::theme::{self, GO, INK, LINE, LOBBY, LOBBY_HI, MIST, NIGHT, ON_SUN, SUN};
 use super::{SettingsApp, Tab};
 
 /// What the simple page remembers while it is open.
@@ -23,83 +27,125 @@ pub struct State {
     logo: Option<TextureHandle>,
 }
 
-const TILE: f32 = 76.0;
-const SWATCH: f32 = 34.0;
-const PREVIEW_WIDTH: f32 = 290.0;
-const BIG: f32 = 19.0;
-const ACCENT: Color32 = Color32::from_rgb(0x2B, 0xFF, 0x6A);
+const TILE: f32 = 78.0;
+const SWATCH: f32 = 32.0;
+const PREVIEW_WIDTH: f32 = 300.0;
+const HEADING: f32 = 20.0;
+const MARGIN: i8 = 16;
 
-/// The top bar: logo, name and the big ON/OFF switch.
+/// Frame for the top bar.
+pub fn header_frame() -> egui::Frame {
+    egui::Frame::new()
+        .fill(NIGHT)
+        .inner_margin(egui::Margin::symmetric(MARGIN, 10))
+}
+
+/// Frame for the bottom bar with the two switches.
+pub fn footer_frame() -> egui::Frame {
+    egui::Frame::new()
+        .fill(LOBBY)
+        .stroke(Stroke::new(1.0, LINE))
+        .inner_margin(egui::Margin::symmetric(MARGIN, 12))
+}
+
+/// Frame for the middle of the page.
+pub fn body_frame() -> egui::Frame {
+    egui::Frame::new()
+        .fill(NIGHT)
+        .inner_margin(egui::Margin::symmetric(MARGIN, 8))
+}
+
+/// The top bar: logo, name and the big on/off switch.
 pub fn header(app: &mut SettingsApp, ui: &mut egui::Ui) {
-    ui.add_space(6.0);
     ui.horizontal(|ui| {
         if let Some(logo) = logo(app, ui.ctx()) {
-            ui.add(egui::Image::new(&logo).fit_to_exact_size(vec2(32.0, 32.0)));
+            ui.add(egui::Image::new(&logo).fit_to_exact_size(vec2(36.0, 36.0)));
         }
-        ui.label(RichText::new("Rusticle").size(24.0).strong());
+        ui.add_space(2.0);
+        ui.label(
+            RichText::new("Rusticle")
+                .font(theme::display_font(28.0))
+                .color(INK),
+        );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let on = &mut app.config.show_crosshair;
-            switch(ui, on, 1.3).on_hover_text("Show or hide the crosshair on your screen.");
-            let text = if *on { "Crosshair ON" } else { "Crosshair OFF" };
-            ui.label(RichText::new(text).size(BIG).strong());
+            switch(ui, on, 1.35).on_hover_text("Show or hide the crosshair on your screen.");
+            let text = if *on { "Crosshair on" } else { "Crosshair off" };
+            let color = if *on { INK } else { MIST };
+            ui.label(
+                RichText::new(text)
+                    .font(theme::display_font(19.0))
+                    .color(color),
+            );
         });
     });
-    ui.add_space(6.0);
 }
 
-/// The bottom bar: the two switches and "More settings ›".
+/// The bottom bar: the two switches and "More settings".
 pub fn footer(app: &mut SettingsApp, ui: &mut egui::Ui) {
-    ui.add_space(8.0);
-    let mut slots = app.config.slots_enabled();
-    if switch_row(
-        ui,
-        &mut slots,
-        "Different crosshair for each weapon slot",
-        "In Fortnite, keys 1-5 and F (pickaxe) each get their own crosshair.",
-    ) {
-        app.config.set_slots_enabled(slots);
-        app.simple.target = None;
-    }
-    ui.add_space(6.0);
-    let mut aim = app.config.aim_dot_enabled();
-    if switch_row(
-        ui,
-        &mut aim,
-        "Small dot while aiming",
-        "While you hold right-click in a game, the crosshair turns into a tiny dot.",
-    ) {
-        app.config.set_aim_dot_enabled(aim);
-    }
-    ui.add_space(4.0);
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        if ui
-            .button(RichText::new("More settings ›").size(15.0))
-            .on_hover_text("Exact sizes, your own image, share codes, hotkeys, fullscreen check…")
-            .clicked()
-        {
-            app.tab = Tab::Designer;
-        }
+    ui.horizontal(|ui| {
+        ui.vertical(|ui| {
+            let mut slots = app.config.slots_enabled();
+            if switch_row(
+                ui,
+                &mut slots,
+                "A different crosshair for each weapon",
+                "In Fortnite, keys 1-5 and the pickaxe (F) each get their own.",
+            ) {
+                app.config.set_slots_enabled(slots);
+                app.simple.target = None;
+            }
+            ui.add_space(8.0);
+            let mut aim = app.config.aim_dot_enabled();
+            if switch_row(
+                ui,
+                &mut aim,
+                "Tiny dot while aiming",
+                "Hold right-click in a game to swap to a small dot.",
+            ) {
+                app.config.set_aim_dot_enabled(aim);
+            }
+        });
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Max), |ui| {
+            let button = egui::Button::new(RichText::new("More settings").size(14.5).color(MIST))
+                .fill(Color32::TRANSPARENT)
+                .stroke(Stroke::new(1.0, LINE));
+            if ui
+                .add(button)
+                .on_hover_text(
+                    "Exact sizes, your own image, share codes, hotkeys, fullscreen check",
+                )
+                .clicked()
+            {
+                app.tab = Tab::Designer;
+            }
+        });
     });
-    ui.add_space(4.0);
 }
 
-/// The middle: preview on the left, the three steps on the right.
+/// The middle: the game-scene preview on the left, the three steps on the
+/// right.
 pub fn show(app: &mut SettingsApp, ui: &mut egui::Ui) {
     let target = current_target(app);
     egui::Panel::left("simple_preview")
         .resizable(false)
-        .exact_size(PREVIEW_WIDTH)
+        .show_separator_line(false)
+        .frame(egui::Frame::new().inner_margin(egui::Margin {
+            right: MARGIN,
+            ..Default::default()
+        }))
+        .exact_size(PREVIEW_WIDTH + f32::from(MARGIN))
         .show(ui, |ui| preview_panel(app, ui, target));
 
     egui::ScrollArea::vertical()
         .id_salt("simple_steps")
         .show(ui, |ui| {
-            ui.add_space(4.0);
             if app.config.slots_enabled() {
                 target_row(app, ui, target);
-                ui.add_space(10.0);
+                ui.add_space(14.0);
             }
             steps(app, ui, target);
+            ui.add_space(8.0);
         });
 }
 
@@ -110,35 +156,26 @@ fn current_target(app: &mut SettingsApp) -> Target {
     *app.simple.target.get_or_insert(Target::Main)
 }
 
-/// "Which one are you changing?": Main, 1-5, Pickaxe.
-fn target_row(app: &mut SettingsApp, ui: &mut egui::Ui, current: Target) {
+fn heading(ui: &mut egui::Ui, text: &str) {
     ui.label(
-        RichText::new("Which one are you changing?")
-            .size(BIG)
-            .strong(),
+        RichText::new(text)
+            .font(theme::display_font(HEADING))
+            .color(INK),
     );
-    ui.add_space(4.0);
-    ui.horizontal_wrapped(|ui| {
-        for t in Target::ALL {
-            let selected = t == current;
-            let label = RichText::new(t.label()).size(17.0);
-            let button = egui::Button::new(label).selected(selected).min_size(vec2(
-                if matches!(t, Target::Slot(_)) {
-                    44.0
-                } else {
-                    80.0
-                },
-                38.0,
-            ));
-            let hover = match t.key() {
-                Some(key) => format!("The crosshair you get after pressing {key} in Fortnite."),
-                None => "The crosshair outside Fortnite, and before you press a slot key.".into(),
-            };
-            if ui.add(button).on_hover_text(hover).clicked() {
-                app.simple.target = Some(t);
-            }
-        }
-    });
+    ui.add_space(6.0);
+}
+
+/// "Which crosshair are you changing?": Main, 1-5, Pickaxe.
+fn target_row(app: &mut SettingsApp, ui: &mut egui::Ui, current: Target) {
+    heading(ui, "Which crosshair are you changing?");
+    let labels: Vec<String> = Target::ALL.iter().map(|t| t.label()).collect();
+    let selected = Target::ALL.iter().position(|&t| t == current);
+    let width = ui.available_width().min(520.0);
+    if let Some(i) = segmented(ui, "targets", &labels, selected, width, true)
+        && let Some(&t) = Target::ALL.get(i)
+    {
+        app.simple.target = Some(t);
+    }
 }
 
 /// 1. Pick a crosshair, 2. Color, 3. Size.
@@ -158,15 +195,16 @@ fn steps(app: &mut SettingsApp, ui: &mut egui::Ui, target: Target) {
     let mut hide = false;
     let mut recolor: Option<Color> = None;
 
-    ui.label(RichText::new("1. Pick a crosshair").size(BIG).strong());
-    ui.add_space(4.0);
-    let columns = ((ui.available_width() / (TILE + 8.0)).floor() as usize).max(1);
+    heading(ui, "1. Pick a crosshair");
+    let columns = ((ui.available_width() + 8.0) / (TILE + 8.0))
+        .floor()
+        .max(1.0) as usize;
     egui::Grid::new("simple_tiles")
-        .spacing([8.0, 8.0])
+        .spacing([8.0, 10.0])
         .show(ui, |ui| {
             let mut i = 0;
             if target == Target::Pickaxe {
-                if none_tile(ui, hidden).clicked() {
+                if tile(ui, None, "None", hidden).clicked() {
                     hide = true;
                 }
                 i += 1;
@@ -179,7 +217,14 @@ fn steps(app: &mut SettingsApp, ui: &mut egui::Ui, target: Target) {
                 };
                 let selected = !hidden && look.is_some_and(|l| l.preset == preset.id);
                 let tex = app.previews.look_thumbnail(&ctx, &tile_look);
-                if tile(ui, tex.as_ref(), short_name(&preset.profile), selected).clicked() {
+                if tile(
+                    ui,
+                    Some(tex.as_ref()),
+                    short_name(&preset.profile),
+                    selected,
+                )
+                .clicked()
+                {
                     picked = Some(tile_look);
                 }
                 i += 1;
@@ -189,15 +234,17 @@ fn steps(app: &mut SettingsApp, ui: &mut egui::Ui, target: Target) {
             }
         });
 
-    ui.add_space(14.0);
     let has_crosshair = profile.is_some() && !hidden;
+    ui.add_space(18.0);
     ui.add_enabled_ui(has_crosshair, |ui| {
-        ui.label(RichText::new("2. Color").size(BIG).strong());
-        ui.add_space(4.0);
+        heading(ui, "2. Color");
         ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
             for (name, c) in PALETTE {
-                let selected = has_crosshair && c == color;
-                if swatch(ui, c, selected).on_hover_text(name).clicked() {
+                if swatch(ui, c, has_crosshair && c == color)
+                    .on_hover_text(name)
+                    .clicked()
+                {
                     recolor = Some(c);
                 }
             }
@@ -206,22 +253,16 @@ fn steps(app: &mut SettingsApp, ui: &mut egui::Ui, target: Target) {
     .response
     .on_disabled_hover_text("Pick a crosshair first.");
 
-    ui.add_space(14.0);
+    ui.add_space(18.0);
     ui.add_enabled_ui(look.is_some() && !hidden, |ui| {
-        ui.label(RichText::new("3. Size").size(BIG).strong());
-        ui.add_space(4.0);
-        ui.horizontal(|ui| {
-            for s in Size::ALL {
-                let button = egui::Button::new(RichText::new(s.label()).size(17.0))
-                    .selected(look.is_some() && s == size)
-                    .min_size(vec2(96.0, 38.0));
-                if ui.add(button).clicked()
-                    && let Some(l) = look
-                {
-                    picked = Some(Look { size: s, ..l });
-                }
-            }
-        });
+        heading(ui, "3. Size");
+        let labels: Vec<String> = Size::ALL.iter().map(|s| s.label().to_owned()).collect();
+        let selected = look.and_then(|_| Size::ALL.iter().position(|&s| s == size));
+        if let Some(i) = segmented(ui, "sizes", &labels, selected, 330.0, false)
+            && let (Some(&s), Some(l)) = (Size::ALL.get(i), look)
+        {
+            picked = Some(Look { size: s, ..l });
+        }
     })
     .response
     .on_disabled_hover_text("Pick a crosshair first.");
@@ -230,19 +271,10 @@ fn steps(app: &mut SettingsApp, ui: &mut egui::Ui, target: Target) {
     if hide {
         app.config.set_target_hidden(target);
     } else if let Some(l) = picked {
-        if let Some(p) = simple::build(&l) {
-            app.config.set_target_profile(target, p);
-            app.simple.hints.insert(target, l);
-        }
+        set_look(app, target, l);
     } else if let Some(c) = recolor {
         match look {
-            Some(l) => {
-                let l = Look { color: c, ..l };
-                if let Some(p) = simple::build(&l) {
-                    app.config.set_target_profile(target, p);
-                    app.simple.hints.insert(target, l);
-                }
-            }
+            Some(l) => set_look(app, target, Look { color: c, ..l }),
             // A crosshair made in "More settings": keep its shape.
             None => {
                 if let Some(mut p) = profile {
@@ -254,12 +286,18 @@ fn steps(app: &mut SettingsApp, ui: &mut egui::Ui, target: Target) {
     }
 }
 
+fn set_look(app: &mut SettingsApp, target: Target, look: Look) {
+    if let Some(p) = simple::build(&look) {
+        app.config.set_target_profile(target, p);
+        app.simple.hints.insert(target, look);
+    }
+}
+
 fn preview_panel(app: &mut SettingsApp, ui: &mut egui::Ui, target: Target) {
     ui.add_space(4.0);
-    let width = ui.available_width() - 8.0;
-    let (rect, _) = ui.allocate_exact_size(vec2(width, width), Sense::hover());
-    ui.painter()
-        .rect_filled(rect, 10.0, Backdrop::Grass.color());
+    let side = ui.available_width();
+    let (rect, _) = ui.allocate_exact_size(vec2(side, side * 0.86), Sense::hover());
+    theme::paint_scene(ui.painter(), rect);
     let ctx = ui.ctx().clone();
     let shown = if app.config.target_hidden(target) {
         None
@@ -270,9 +308,9 @@ fn preview_panel(app: &mut SettingsApp, ui: &mut egui::Ui, target: Target) {
         Some(profile) => match app.previews.designer(&ctx, &profile) {
             Ok(tex) => {
                 let ppp = ctx.pixels_per_point();
-                let side = tex.resolution().into_iter().max().unwrap_or(1) as f32;
+                let px = tex.resolution().into_iter().max().unwrap_or(1) as f32;
                 // As big as fits, up to 4x, in whole pixels so it stays sharp.
-                let zoom = (rect.width() * ppp * 0.8 / side).floor().clamp(1.0, 4.0);
+                let zoom = (rect.height() * ppp * 0.7 / px).floor().clamp(1.0, 4.0);
                 preview::paint_centered(ui, rect, tex, zoom);
             }
             Err(e) => {
@@ -284,25 +322,26 @@ fn preview_panel(app: &mut SettingsApp, ui: &mut egui::Ui, target: Target) {
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
                 "No crosshair",
-                egui::FontId::proportional(18.0),
-                Color32::WHITE,
+                theme::display_font(20.0),
+                Color32::from_rgb(0x1E, 0x3A, 0x1A),
             );
         }
     }
-    ui.add_space(6.0);
+    ui.add_space(10.0);
     let caption = match target.key() {
-        Some(key) => format!("Shows after you press {key} in Fortnite."),
+        Some(key) => format!("You'll see this after pressing {key} in Fortnite."),
         None if app.config.slots_enabled() => {
-            "Shows outside Fortnite and before you press a slot key.".into()
+            "You'll see this outside Fortnite, and before you press a slot key.".into()
         }
-        None => "This is your crosshair. It changes on screen right away.".into(),
+        None => "This is your crosshair. Changes show on screen right away.".into(),
     };
-    ui.label(RichText::new(caption).size(14.0));
+    ui.label(RichText::new(caption).size(14.0).color(MIST));
     if !app.config.show_crosshair {
-        ui.add_space(4.0);
-        ui.colored_label(
-            ui.visuals().warn_fg_color,
-            RichText::new("The crosshair is OFF. Turn it ON at the top.").size(14.0),
+        ui.add_space(6.0);
+        ui.label(
+            RichText::new("Your crosshair is off. Turn it on at the top.")
+                .size(14.0)
+                .color(SUN),
         );
     }
 }
@@ -312,100 +351,143 @@ fn short_name(p: &Profile) -> &str {
     p.name.split(" (").next().unwrap_or(&p.name)
 }
 
+/// A crosshair tile. `tex` is `None` for the Pickaxe's "None" choice, and
+/// `Some(None)` when the picture could not be drawn.
 fn tile(
     ui: &mut egui::Ui,
-    tex: Option<&TextureHandle>,
+    tex: Option<Option<&TextureHandle>>,
     name: &str,
     selected: bool,
 ) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(vec2(TILE, TILE + 18.0), Sense::click());
-    let box_rect = egui::Rect::from_min_size(rect.min, vec2(TILE, TILE));
+    let (rect, response) = ui.allocate_exact_size(vec2(TILE, TILE + 20.0), Sense::click());
+    let box_rect = Rect::from_min_size(rect.min, vec2(TILE, TILE));
+    let hovered = response.hovered();
     let painter = ui.painter();
-    painter.rect_filled(box_rect, 8.0, Backdrop::Dark.color());
-    if let Some(tex) = tex {
-        let ppp = ui.ctx().pixels_per_point();
-        let side = tex.resolution().into_iter().max().unwrap_or(1) as f32;
-        let zoom = (TILE * 0.8 * ppp / side).min(1.0);
-        preview::paint_centered(ui, box_rect, tex, zoom);
+    painter.rect_filled(box_rect, 10.0, if hovered { LOBBY_HI } else { LOBBY });
+    match tex {
+        Some(Some(tex)) => {
+            let ppp = ui.ctx().pixels_per_point();
+            let px = tex.resolution().into_iter().max().unwrap_or(1) as f32;
+            let zoom = (TILE * 0.75 * ppp / px).min(1.0);
+            preview::paint_centered(ui, box_rect, tex, zoom);
+        }
+        Some(None) => {}
+        None => {
+            // A ring with a slash: "no crosshair".
+            let c = box_rect.center();
+            let r = TILE * 0.2;
+            let stroke = Stroke::new(3.0, MIST);
+            painter.circle_stroke(c, r, stroke);
+            let d = r * std::f32::consts::FRAC_1_SQRT_2;
+            painter.line_segment([pos2(c.x - d, c.y + d), pos2(c.x + d, c.y - d)], stroke);
+        }
     }
     let stroke = if selected {
-        Stroke::new(3.0, ACCENT)
-    } else if response.hovered() {
-        Stroke::new(1.5, Color32::from_gray(160))
+        Stroke::new(3.0, SUN)
     } else {
-        Stroke::new(1.0, Color32::from_gray(70))
+        Stroke::new(1.0, if hovered { MIST } else { LINE })
     };
-    painter.rect_stroke(box_rect, 8.0, stroke, egui::StrokeKind::Inside);
+    painter.rect_stroke(box_rect, 10.0, stroke, egui::StrokeKind::Inside);
     painter.text(
-        egui::pos2(rect.center().x, box_rect.bottom() + 10.0),
+        pos2(rect.center().x, box_rect.bottom() + 11.0),
         egui::Align2::CENTER_CENTER,
         name,
-        egui::FontId::proportional(12.5),
-        ui.visuals().text_color(),
-    );
-    response.on_hover_cursor(egui::CursorIcon::PointingHand)
-}
-
-/// The Pickaxe's "no crosshair" choice.
-fn none_tile(ui: &mut egui::Ui, selected: bool) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(vec2(TILE, TILE + 18.0), Sense::click());
-    let box_rect = egui::Rect::from_min_size(rect.min, vec2(TILE, TILE));
-    let painter = ui.painter();
-    painter.rect_filled(box_rect, 8.0, Backdrop::Dark.color());
-    painter.text(
-        box_rect.center(),
-        egui::Align2::CENTER_CENTER,
-        "⊘",
-        egui::FontId::proportional(30.0),
-        Color32::from_gray(170),
-    );
-    let stroke = if selected {
-        Stroke::new(3.0, ACCENT)
-    } else {
-        Stroke::new(1.0, Color32::from_gray(70))
-    };
-    painter.rect_stroke(box_rect, 8.0, stroke, egui::StrokeKind::Inside);
-    painter.text(
-        egui::pos2(rect.center().x, box_rect.bottom() + 10.0),
-        egui::Align2::CENTER_CENTER,
-        "None",
-        egui::FontId::proportional(12.5),
-        ui.visuals().text_color(),
+        FontId::proportional(12.5),
+        if selected { SUN } else { MIST },
     );
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 fn swatch(ui: &mut egui::Ui, c: Color, selected: bool) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(vec2(SWATCH + 6.0, SWATCH + 6.0), Sense::click());
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(SWATCH + 10.0, SWATCH + 10.0), Sense::click());
     let painter = ui.painter();
     let center = rect.center();
-    let fill = Color32::from_rgb(c.r, c.g, c.b);
     if selected {
-        painter.circle_stroke(center, SWATCH / 2.0 + 2.0, Stroke::new(3.0, Color32::WHITE));
+        painter.circle_stroke(center, SWATCH / 2.0 + 3.5, Stroke::new(3.0, SUN));
+    } else if response.hovered() {
+        painter.circle_stroke(center, SWATCH / 2.0 + 3.5, Stroke::new(1.5, MIST));
     }
-    painter.circle(
-        center,
-        SWATCH / 2.0 - 1.0,
-        fill,
-        Stroke::new(1.5, Color32::BLACK),
-    );
+    let fill = Color32::from_rgb(c.r, c.g, c.b);
+    painter.circle(center, SWATCH / 2.0, fill, Stroke::new(2.0, Color32::BLACK));
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// A row of joined choices in one pill; the picked one is filled with Sun.
+/// Returns the index clicked this frame.
+fn segmented(
+    ui: &mut egui::Ui,
+    id: &str,
+    labels: &[String],
+    selected: Option<usize>,
+    width: f32,
+    compact: bool,
+) -> Option<usize> {
+    let height = 40.0;
+    let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+    let painter = ui.painter().clone();
+    let radius = height / 2.0;
+    let enabled = ui.is_enabled();
+    painter.rect_filled(rect, radius, LOBBY);
+    painter.rect_stroke(
+        rect,
+        radius,
+        Stroke::new(1.0, LINE),
+        egui::StrokeKind::Inside,
+    );
+    let n = labels.len().max(1) as f32;
+    let seg = rect.width() / n;
+    let mut clicked = None;
+    for (i, label) in labels.iter().enumerate() {
+        let r = Rect::from_min_size(
+            pos2(rect.left() + seg * i as f32, rect.top()),
+            vec2(seg, height),
+        );
+        let response = ui
+            .interact(r, ui.make_persistent_id((id, i)), Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        let is_selected = selected == Some(i);
+        if is_selected {
+            painter.rect_filled(r.shrink(3.0), radius - 3.0, SUN);
+        } else if response.hovered() && enabled {
+            painter.rect_filled(r.shrink(3.0), radius - 3.0, LOBBY_HI);
+        }
+        let color = if is_selected { ON_SUN } else { INK };
+        let size = if compact { 16.0 } else { 17.0 };
+        painter.text(
+            r.center(),
+            egui::Align2::CENTER_CENTER,
+            label,
+            theme::display_font(size),
+            color,
+        );
+        if response.clicked() {
+            clicked = Some(i);
+        }
+    }
+    clicked
 }
 
 /// A big switch with a title and one line of help. Returns true if flipped.
 fn switch_row(ui: &mut egui::Ui, on: &mut bool, title: &str, help: &str) -> bool {
     let mut changed = false;
     ui.horizontal(|ui| {
-        changed = switch(ui, on, 1.1).changed();
+        changed = switch(ui, on, 1.15).changed();
+        ui.add_space(4.0);
         ui.vertical(|ui| {
-            ui.label(RichText::new(title).size(17.0).strong());
-            ui.label(RichText::new(help).size(13.5).weak());
+            ui.spacing_mut().item_spacing.y = 1.0;
+            ui.label(
+                RichText::new(title)
+                    .font(theme::display_font(17.0))
+                    .color(INK),
+            );
+            ui.label(RichText::new(help).size(13.5).color(MIST));
         });
     });
     changed
 }
 
-/// An iOS-style on/off switch, `scale` times the text height.
+/// An on/off switch, `scale` times the widget height. Go green when on.
 fn switch(ui: &mut egui::Ui, on: &mut bool, scale: f32) -> egui::Response {
     let size = ui.spacing().interact_size.y * scale * vec2(2.0, 1.0);
     let (rect, mut response) = ui.allocate_exact_size(size, Sense::click());
@@ -415,15 +497,20 @@ fn switch(ui: &mut egui::Ui, on: &mut bool, scale: f32) -> egui::Response {
     }
     let t = ui.ctx().animate_bool_responsive(response.id, *on);
     let radius = rect.height() / 2.0;
-    let track = if *on {
-        Color32::from_rgb(0x1F, 0xB8, 0x4E)
-    } else {
-        Color32::from_gray(90)
-    };
+    let off = if response.hovered() { MIST } else { LINE };
+    let track = egui::lerp(egui::Rgba::from(off)..=egui::Rgba::from(GO), t);
     let painter = ui.painter();
-    painter.rect_filled(rect, radius, track);
+    painter.rect_filled(rect, radius, Color32::from(track));
+    if response.has_focus() {
+        painter.rect_stroke(
+            rect.expand(3.0),
+            radius + 3.0,
+            Stroke::new(2.0, SUN),
+            egui::StrokeKind::Outside,
+        );
+    }
     let x = egui::lerp((rect.left() + radius)..=(rect.right() - radius), t);
-    painter.circle_filled(egui::pos2(x, rect.center().y), radius * 0.8, Color32::WHITE);
+    painter.circle_filled(pos2(x, rect.center().y), radius * 0.78, INK);
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
