@@ -4,13 +4,14 @@
 //! is the bitmap's centre point `(size/2, size/2)`, so the overlay window is
 //! placed at `monitor_centre - size/2 + offset`.
 
-use tiny_skia::{
-    FillRule, FilterQuality, IntSize, Paint, PathBuilder, Pixmap, PixmapPaint, Rect, Stroke,
-    Transform,
-};
+mod glow;
+mod shapes;
 
-use crate::config::{Arms, Color, Outline, Profile};
-use crate::layers::{Layer, Shape};
+use tiny_skia::Pixmap;
+
+use crate::config::Profile;
+use crate::layers::Shape;
+use shapes::{Canvas, Geo, Kind};
 
 /// Allowed render scale (DPI scale factor).
 pub const SCALE_RANGE: std::ops::RangeInclusive<f32> = 0.5..=4.0;
@@ -126,8 +127,9 @@ pub fn decode_png(bytes: &[u8]) -> Result<RgbaImage, RenderError> {
 /// Renders `profile` at `scale` (1.0 = 100 %). `image` is the decoded PNG of
 /// the profile's first image layer; without it image layers are skipped.
 ///
-/// Draw order: image layers, then every layer's outline in layer order, then
-/// every layer's fill in layer order, so no outline is drawn over a shape.
+/// Draw order: image layers, then glows, then every layer's outline in layer
+/// order, then every layer's fill in layer order, so no outline is ever
+/// drawn over a shape.
 pub fn render(
     profile: &Profile,
     scale: f32,
@@ -158,7 +160,7 @@ pub fn render(
 
     // A cross with odd line thickness can only be crisp when centred on a
     // pixel centre, so everything shifts by half a pixel when the first
-    // cross layer has an odd thickness.
+    // cross layer has an odd thickness (the v1 rule).
     let odd_cross = geos
         .iter()
         .find_map(|g| match g.kind {
@@ -167,21 +169,22 @@ pub fn render(
         })
         .unwrap_or(false);
     let a = half as f32 + if odd_cross { 0.5 } else { 0.0 };
-    let mut canvas = Canvas {
-        pixmap: &mut pixmap,
-        aa: profile.antialias,
-    };
+    let aa = profile.antialias;
 
     for g in &geos {
         if let Kind::Image { img, k, .. } = g.kind {
-            canvas.image(img, a, k);
+            Canvas::new(&mut pixmap, aa).image(img, a, k);
         }
     }
+
+    glow::draw(&mut pixmap, &geos, &profile.layers, a, aa)?;
+
+    let mut canvas = Canvas::new(&mut pixmap, aa);
     for (g, l) in geos.iter().zip(&profile.layers) {
-        canvas.shape(g, l, a, true);
+        canvas.layer(g, l, a, true);
     }
     for (g, l) in geos.iter().zip(&profile.layers) {
-        canvas.shape(g, l, a, false);
+        canvas.layer(g, l, a, false);
     }
 
     let mut bgra = pixmap.take();
@@ -195,253 +198,11 @@ pub fn render(
     })
 }
 
-/// One layer's pixel sizes after scaling, rounded to whole pixels.
-struct Geo<'i> {
-    kind: Kind<'i>,
-    /// Outline width in pixels (0 = no outline).
-    o: f32,
-}
-
-enum Kind<'i> {
-    Cross {
-        t: f32,
-        g: f32,
-        l: f32,
-        arms: Arms,
-    },
-    Dot {
-        r: f32,
-    },
-    Ring {
-        r: f32,
-        t: f32,
-    },
-    Square {
-        s: f32,
-        t: f32,
-    },
-    Image {
-        img: &'i RgbaImage,
-        k: f32,
-        half: f32,
-    },
-    /// Nothing to draw (an image layer without a decoded image).
-    Skip,
-}
-
-fn px(v: u32, scale: f32) -> f32 {
-    (v as f32 * scale).round()
-}
-
-fn px_min1(v: u32, scale: f32) -> f32 {
-    px(v, scale).max(1.0)
-}
-
-fn outline_px(o: &Outline, scale: f32) -> f32 {
-    if o.enabled && o.thickness > 0 {
-        px_min1(o.thickness, scale)
-    } else {
-        0.0
-    }
-}
-
-impl<'i> Geo<'i> {
-    fn new(l: &Layer, s: f32, image: Option<&'i RgbaImage>) -> Self {
-        let kind = match &l.shape {
-            Shape::Cross(c) => Kind::Cross {
-                t: px_min1(c.thickness, s),
-                g: px(c.gap, s),
-                l: px(c.length, s),
-                arms: c.arms,
-            },
-            Shape::Dot { radius } => Kind::Dot {
-                r: px_min1(*radius, s),
-            },
-            Shape::Ring(r) => Kind::Ring {
-                r: px_min1(r.radius, s),
-                t: px_min1(r.thickness, s),
-            },
-            Shape::Square { size, thickness } => Kind::Square {
-                s: px_min1(*size, s),
-                t: px_min1(*thickness, s),
-            },
-            Shape::Image { scale, .. } => match image {
-                Some(img) => {
-                    let k = scale * s;
-                    Kind::Image {
-                        img,
-                        k,
-                        half: img.width.max(img.height) as f32 * k / 2.0,
-                    }
-                }
-                None => Kind::Skip,
-            },
-            // Drawn from Task 3 on.
-            Shape::Brackets { .. } | Shape::Chevrons { .. } | Shape::Arrows { .. } => Kind::Skip,
-        };
-        Self {
-            kind,
-            o: outline_px(&l.outline, s),
-        }
-    }
-
-    /// Largest distance from the centre this layer reaches (0 = nothing).
-    fn extent(&self) -> f32 {
-        // +1 covers the half-pixel shift and floor() snapping.
-        let o = self.o;
-        match self.kind {
-            Kind::Cross { t, g, l, .. } => (g + l).max(t / 2.0) + o + 1.0,
-            Kind::Dot { r } => r + o + 1.0,
-            Kind::Ring { r, t } => r + t / 2.0 + o + 1.0,
-            Kind::Square { s, .. } => s / 2.0 + o + 1.0,
-            Kind::Image { half, .. } if half > 0.0 => half + 1.0,
-            Kind::Image { .. } | Kind::Skip => 0.0,
-        }
-    }
-}
-
-struct Canvas<'a> {
-    pixmap: &'a mut Pixmap,
-    aa: bool,
-}
-
-fn paint(color: Color, opacity: f32, aa: bool) -> Paint<'static> {
-    let mut paint = Paint {
-        anti_alias: aa,
-        ..Paint::default()
-    };
-    let alpha = (f32::from(color.a) * opacity).round().clamp(0.0, 255.0) as u8;
-    paint.set_color_rgba8(color.r, color.g, color.b, alpha);
-    paint
-}
-
-impl Canvas<'_> {
-    /// Draws one layer's outline (`outline = true`) or fill.
-    fn shape(&mut self, g: &Geo, l: &Layer, a: f32, outline: bool) {
-        let (grow, paint) = if outline {
-            if g.o <= 0.0 {
-                return;
-            }
-            (g.o, paint(l.outline.color, l.opacity, self.aa))
-        } else {
-            (0.0, paint(l.color, l.opacity, self.aa))
-        };
-        match g.kind {
-            Kind::Cross { t, g, l, arms } => self.cross(a, t, g, l, arms, grow, &paint),
-            Kind::Dot { r } => self.dot(a, r + grow, &paint),
-            Kind::Ring { r, t } => self.ring(a, r, t + 2.0 * grow, &paint),
-            Kind::Square { s, t } => self.square(a, s, t, grow, &paint),
-            Kind::Image { .. } | Kind::Skip => {}
-        }
-    }
-
-    fn rect(&mut self, l: f32, t: f32, r: f32, b: f32, paint: &Paint) {
-        if let Some(rect) = Rect::from_ltrb(l, t, r, b) {
-            self.pixmap
-                .fill_rect(rect, paint, Transform::identity(), None);
-        }
-    }
-
-    /// Cross arms are axis-aligned rects with whole-pixel edges, mirrored
-    /// around the centre `a` (2a is always a whole number).
-    #[allow(clippy::too_many_arguments)]
-    fn cross(&mut self, a: f32, t: f32, gap: f32, len: f32, arms: Arms, grow: f32, paint: &Paint) {
-        if len <= 0.0 {
-            return;
-        }
-        let lo = a - t / 2.0 - grow;
-        let hi = a + t / 2.0 + grow;
-        let start = (a + gap).floor();
-        let (near, far) = (start - grow, start + len + grow);
-        let (m_near, m_far) = (2.0 * a - start - len - grow, 2.0 * a - start + grow);
-        if arms.right {
-            self.rect(near, lo, far, hi, paint);
-        }
-        if arms.left {
-            self.rect(m_near, lo, m_far, hi, paint);
-        }
-        if arms.bottom {
-            self.rect(lo, near, hi, far, paint);
-        }
-        if arms.top {
-            self.rect(lo, m_near, hi, m_far, paint);
-        }
-    }
-
-    fn dot(&mut self, a: f32, r: f32, paint: &Paint) {
-        if let Some(path) = PathBuilder::from_circle(a, a, r) {
-            self.pixmap
-                .fill_path(&path, paint, FillRule::Winding, Transform::identity(), None);
-        }
-    }
-
-    fn ring(&mut self, a: f32, r: f32, width: f32, paint: &Paint) {
-        if let Some(path) = PathBuilder::from_circle(a, a, r) {
-            let stroke = Stroke {
-                width,
-                ..Stroke::default()
-            };
-            self.pixmap
-                .stroke_path(&path, paint, &stroke, Transform::identity(), None);
-        }
-    }
-
-    /// Square outline of side `size`, `thickness` drawn inwards.
-    fn square(&mut self, a: f32, size: f32, t: f32, grow: f32, paint: &Paint) {
-        let left = (a - size / 2.0).floor();
-        let right = 2.0 * a - left;
-        let (ol, or) = (left - grow, right + grow);
-        let (il, ir) = (left + t + grow, right - t - grow);
-        let mut pb = PathBuilder::new();
-        if let Some(outer) = Rect::from_ltrb(ol, ol, or, or) {
-            pb.push_rect(outer);
-        }
-        if il < ir
-            && let Some(inner) = Rect::from_ltrb(il, il, ir, ir)
-        {
-            pb.push_rect(inner);
-        }
-        if let Some(path) = pb.finish() {
-            self.pixmap
-                .fill_path(&path, paint, FillRule::EvenOdd, Transform::identity(), None);
-        }
-    }
-
-    fn image(&mut self, img: &RgbaImage, a: f32, k: f32) {
-        let mut data = img.rgba.clone();
-        for p in data.as_chunks_mut::<4>().0 {
-            let alpha = u16::from(p[3]);
-            for ch in &mut p[..3] {
-                *ch = ((u16::from(*ch) * alpha + 127) / 255) as u8;
-            }
-        }
-        let Some(size) = IntSize::from_wh(img.width, img.height) else {
-            return;
-        };
-        let Some(src) = Pixmap::from_vec(data, size) else {
-            return;
-        };
-        let w = img.width as f32 * k;
-        let h = img.height as f32 * k;
-        let transform =
-            Transform::from_translate((a - w / 2.0).round(), (a - h / 2.0).round()).pre_scale(k, k);
-        let paint = PixmapPaint {
-            quality: if self.aa {
-                FilterQuality::Bilinear
-            } else {
-                FilterQuality::Nearest
-            },
-            ..PixmapPaint::default()
-        };
-        self.pixmap
-            .draw_pixmap(0, 0, src.as_ref(), &paint, transform, None);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::{Color, Profile};
+    use crate::config::{Color, Outline, Profile};
+    use crate::layers::{Layer, Shape};
     use crate::presets;
 
     #[test]
@@ -726,5 +487,280 @@ mod tests {
         let c = r.width / 2;
         assert_eq!(bbox(&r), Some((c - 2, c - 2, c + 2, c + 2)));
         assert_eq!(px(&r, c, c), [0, 0, 255, 255]);
+    }
+
+    // ---- layers, new shapes and glow ----
+
+    use crate::layers::{CrossShape, Glow, RingShape, Rotation, Tip};
+
+    /// A profile with one layer of `shape`: white, no outline, AA off.
+    fn one(shape: Shape) -> Profile {
+        Profile {
+            name: "t".into(),
+            antialias: false,
+            layers: vec![Layer {
+                shape,
+                outline: Outline {
+                    enabled: false,
+                    ..Outline::default()
+                },
+                ..Layer::default()
+            }],
+            ..Profile::default()
+        }
+    }
+
+    /// Alpha at (dx, dy) from the centre pixel corner (+0.5 = pixel centre).
+    fn alpha_at(r: &Rendered, dx: f32, dy: f32) -> u8 {
+        let c = r.width as f32 / 2.0;
+        px(r, (c + dx).floor() as u32, (c + dy).floor() as u32)[3]
+    }
+
+    #[test]
+    fn empty_profile_renders_blank() {
+        let r = draw(&Profile::default(), 1.0);
+        assert_eq!((r.width, r.height), (4, 4));
+        assert!(r.bgra.iter().all(|&b| b == 0));
+    }
+
+    #[test]
+    fn ring_segments_leave_gaps() {
+        let p = one(Shape::Ring(RingShape {
+            radius: 20,
+            thickness: 3,
+            segments: 4,
+            segment_gap: 8,
+        }));
+        let r = draw(&p, 1.0);
+        let d = 20.0 * std::f32::consts::FRAC_1_SQRT_2;
+        assert_eq!(alpha_at(&r, 20.5, 0.5), 0, "gap at 0°");
+        assert_eq!(alpha_at(&r, 0.5, -19.5), 0, "gap at 90°");
+        assert_eq!(alpha_at(&r, d, d), 255, "segment at 45°");
+        assert_eq!(alpha_at(&r, -d, -d), 255, "segment at 225°");
+
+        let mut full = p.clone();
+        if let Shape::Ring(ring) = &mut full.layers[0].shape {
+            ring.segments = 0;
+        }
+        assert_eq!(alpha_at(&draw(&full, 1.0), 20.5, 0.5), 255, "full ring");
+    }
+
+    #[test]
+    fn diagonal_rotation_moves_arms() {
+        let mut p = one(Shape::Cross(CrossShape {
+            length: 8,
+            thickness: 2,
+            gap: 4,
+            ..CrossShape::default()
+        }));
+        let plain = draw(&p, 1.0);
+        assert_eq!(alpha_at(&plain, 8.5, 0.0), 255);
+        p.layers[0].rotation = Rotation::Diagonal;
+        let r = draw(&p, 1.0);
+        let d = 8.0 * std::f32::consts::FRAC_1_SQRT_2;
+        assert_eq!(alpha_at(&r, 8.5, 0.0), 0, "no arm on the axis");
+        assert_eq!(alpha_at(&r, d, d), 255, "arm on the diagonal");
+        assert_eq!(alpha_at(&r, -d, d), 255);
+    }
+
+    #[test]
+    fn arrow_tip_points_inward() {
+        let arm = |tip| {
+            one(Shape::Cross(CrossShape {
+                length: 10,
+                thickness: 6,
+                gap: 6,
+                tip,
+                ..CrossShape::default()
+            }))
+        };
+        let flat = draw(&arm(Tip::Flat), 1.0);
+        let inward = draw(&arm(Tip::ArrowIn), 1.0);
+        let outward = draw(&arm(Tip::ArrowOut), 1.0);
+        // Inner end of the right arm: x = 6.
+        assert_eq!(alpha_at(&flat, 6.5, -2.5), 255, "flat corner");
+        assert_eq!(alpha_at(&inward, 6.5, -2.5), 0, "inner corner cut");
+        // The tip is a sharp point at x = 6; 2 px in it covers the centre rows.
+        assert_eq!(alpha_at(&inward, 8.5, 0.0), 255, "point on the centre line");
+        assert_eq!(
+            alpha_at(&inward, 8.5, -2.5),
+            0,
+            "still narrower than the arm"
+        );
+        assert_eq!(alpha_at(&inward, 15.5, -2.5), 255, "outer end stays flat");
+        // Outer end: x = 16.
+        assert_eq!(alpha_at(&outward, 15.5, -2.5), 0, "outer corner cut");
+        assert_eq!(alpha_at(&outward, 6.5, -2.5), 255, "inner end stays flat");
+    }
+
+    #[test]
+    fn brackets_sit_in_corners() {
+        let r = draw(
+            &one(Shape::Brackets {
+                size: 30,
+                length: 6,
+                thickness: 2,
+            }),
+            1.0,
+        );
+        // Corner at (±15, ±15); edges run inward 6 px, 2 px thick.
+        for (sx, sy) in [(1.0, 1.0), (-1.0, 1.0), (1.0, -1.0), (-1.0, -1.0)] {
+            assert_eq!(alpha_at(&r, sx * 14.0, sy * 14.0), 255, "corner {sx},{sy}");
+            assert_eq!(alpha_at(&r, sx * 10.5, sy * 14.0), 255, "edge {sx},{sy}");
+        }
+        assert_eq!(alpha_at(&r, 0.5, 14.0), 0, "middle of the side is open");
+        assert_eq!(alpha_at(&r, 10.0, 10.0), 0, "inside is open");
+    }
+
+    #[test]
+    fn chevrons_point_in() {
+        let r = draw(
+            &one(Shape::Chevrons {
+                distance: 10,
+                size: 6,
+                thickness: 2,
+            }),
+            1.0,
+        );
+        // Right chevron: apex at (10, 0), arms to (16, ±6).
+        // The apex is a sharp point at x = 10; 1.5 px in it covers the centre.
+        assert_eq!(alpha_at(&r, 11.5, 0.0), 255, "apex");
+        // Arms are 2 px lines at 45° whose outer edge starts at the apex.
+        assert_eq!(alpha_at(&r, 13.0, 2.0), 255, "lower arm");
+        assert_eq!(alpha_at(&r, 13.0, -2.0), 255, "upper arm");
+        assert_eq!(alpha_at(&r, 15.5, 0.0), 0, "open side faces out");
+        assert_eq!(alpha_at(&r, 7.5, 0.0), 0, "nothing inside the distance");
+        // The other three exist too.
+        assert_eq!(alpha_at(&r, -11.5, 0.0), 255);
+        assert_eq!(alpha_at(&r, 0.0, 11.5), 255);
+        assert_eq!(alpha_at(&r, 0.0, -11.5), 255);
+    }
+
+    #[test]
+    fn arrows_are_filled_triangles() {
+        let r = draw(
+            &one(Shape::Arrows {
+                distance: 8,
+                length: 10,
+                width: 8,
+            }),
+            1.0,
+        );
+        // Right arrow: tip (8, 0), base x = 18 from y -4..4.
+        assert_eq!(alpha_at(&r, 14.0, 0.5), 255, "filled inside");
+        assert_eq!(alpha_at(&r, 17.0, 3.0), 255, "near the base corner");
+        assert_eq!(alpha_at(&r, 9.5, 3.0), 0, "outside the slanted side");
+        assert_eq!(alpha_at(&r, 6.5, 0.0), 0, "before the tip");
+        assert_eq!(alpha_at(&r, 0.5, 14.0), 255, "bottom arrow");
+    }
+
+    #[test]
+    fn glow_off_adds_nothing() {
+        let p = one(Shape::Dot { radius: 3 });
+        let mut q = p.clone();
+        q.layers[0].glow = Glow {
+            enabled: false,
+            radius: 20,
+            strength: 1.0,
+        };
+        assert_eq!(draw(&p, 1.0), draw(&q, 1.0));
+    }
+
+    #[test]
+    fn glow_tints_outside_shape() {
+        let mut p = one(Shape::Dot { radius: 3 });
+        p.layers[0].color = Color::rgb(0, 0xFF, 0xFF);
+        assert_eq!(alpha_at(&draw(&p, 1.0), 5.5, 0.5), 0);
+        p.layers[0].glow = Glow {
+            enabled: true,
+            radius: 6,
+            strength: 1.0,
+        };
+        let r = draw(&p, 1.0);
+        let c = r.width as f32 / 2.0;
+        let [b, g, red, a] = px(&r, (c + 5.5) as u32, (c + 0.5) as u32);
+        assert!(a > 0, "glow reaches 2 px outside the dot");
+        assert!(a < 255, "glow is soft");
+        assert_eq!(red, 0, "glow has the dot's hue");
+        assert!(g > 0 && b > 0);
+        assert!(r.width > draw(&one(Shape::Dot { radius: 3 }), 1.0).width);
+    }
+
+    #[test]
+    fn big_glow_is_soft_round_and_tinted() {
+        // Radius 24 at 100 %: blur pass 8 > 7, so the low-res path is used.
+        let mut p = one(Shape::Dot { radius: 3 });
+        p.layers[0].color = Color::rgb(0xFF, 0x40, 0x00);
+        p.layers[0].glow = Glow {
+            enabled: true,
+            radius: 24,
+            strength: 1.0,
+        };
+        let r = draw(&p, 1.0);
+        let near = alpha_at(&r, 8.5, 0.5);
+        let far = alpha_at(&r, 18.5, 0.5);
+        assert!(near > far && far > 0, "fades out: {near} > {far} > 0");
+        for (dx, dy) in [(-8.5, 0.5), (0.5, 8.5), (0.5, -7.5)] {
+            assert!(
+                alpha_at(&r, dx, dy).abs_diff(near) <= 8,
+                "round: {dx},{dy} = {} vs {near}",
+                alpha_at(&r, dx, dy)
+            );
+        }
+        let c = r.width as f32 / 2.0;
+        let [b, g, red, _] = px(&r, (c + 8.5) as u32, (c + 0.5) as u32);
+        assert!(red > g && g >= b, "orange hue: r{red} g{g} b{b}");
+        assert_eq!(alpha_at(&r, 0.5, 0.5), 255, "the dot itself is on top");
+    }
+
+    #[test]
+    #[cfg_attr(debug_assertions, ignore = "timing is only meaningful in release")]
+    fn worst_case_glow_is_bounded() {
+        let ring = Layer {
+            shape: Shape::Ring(RingShape {
+                radius: crate::config::MAX_SIZE,
+                thickness: crate::config::MAX_THICKNESS,
+                segments: 0,
+                segment_gap: 0,
+            }),
+            outline: Outline {
+                thickness: crate::config::MAX_OUTLINE,
+                ..Outline::default()
+            },
+            glow: Glow {
+                enabled: true,
+                radius: crate::layers::MAX_GLOW_RADIUS,
+                strength: 1.0,
+            },
+            ..Layer::default()
+        };
+        let p = Profile {
+            name: "worst".into(),
+            layers: vec![ring; crate::layers::MAX_LAYERS],
+            ..Profile::default()
+        };
+        p.validate().unwrap_or_else(|e| panic!("{e}"));
+        let mut no_glow = p.clone();
+        for l in &mut no_glow.layers {
+            l.glow.enabled = false;
+        }
+        // Fastest of three runs, to keep scheduler noise out.
+        let time = |p: &Profile| {
+            (0..3)
+                .map(|_| {
+                    let start = std::time::Instant::now();
+                    let r = draw(p, 4.0);
+                    assert!(r.width <= MAX_BITMAP_SIDE, "{}", r.width);
+                    start.elapsed()
+                })
+                .min()
+                .unwrap_or_default()
+        };
+        let (with, without) = (time(&p), time(&no_glow));
+        let glow = with.saturating_sub(without);
+        assert!(
+            glow.as_millis() < 30,
+            "glow took {glow:?} (render {with:?}, without glow {without:?})"
+        );
     }
 }

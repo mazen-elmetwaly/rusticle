@@ -219,4 +219,57 @@ mod tests {
         let c = config_from_v1(v1);
         assert!(c.profiles.iter().all(|p| p.image_layer().is_none()));
     }
+
+    #[test]
+    fn every_old_preset_renders_identically() {
+        use crate::legacy::render_v1::render_v1;
+        use crate::render::render;
+        for (id, v1) in crate::legacy::presets_v1::all() {
+            let p = profile_from_v1(&v1);
+            for scale in [1.0, 1.25, 2.0] {
+                let old = render_v1(&v1, scale, None).unwrap_or_else(|e| panic!("{id}: {e}"));
+                let new = render(&p, scale, None).unwrap_or_else(|e| panic!("{id}: {e}"));
+                assert_eq!(old, new, "{id} at {scale}");
+            }
+        }
+    }
+
+    #[test]
+    fn users_real_config_renders_identically() {
+        use crate::legacy::render_v1::render_v1;
+        use crate::render::render;
+        let v1: ConfigV1 = toml::from_str(USER_V1).unwrap_or_else(|e| panic!("{e}"));
+        for old in &v1.profiles {
+            let new = profile_from_v1(old);
+            for scale in [1.0, 1.5] {
+                let a = render_v1(old, scale, None).unwrap_or_else(|e| panic!("{e}"));
+                let b = render(&new, scale, None).unwrap_or_else(|e| panic!("{e}"));
+                assert_eq!(a, b, "{} at {scale}", old.name);
+            }
+        }
+    }
+
+    #[test]
+    fn old_image_profile_renders_identically() {
+        use crate::legacy::model::ImageV1;
+        use crate::legacy::render_v1::render_v1;
+        use crate::render::{RgbaImage, render};
+        let img = RgbaImage {
+            width: 5,
+            height: 3,
+            rgba: [200, 10, 30, 180].repeat(15),
+        };
+        let (_, mut v1) = crate::legacy::presets_v1::all().remove(8); // Locked On
+        v1.image = ImageV1 {
+            enabled: true,
+            path: "x.png".into(),
+            scale: 2.5,
+        };
+        let p = profile_from_v1(&v1);
+        for scale in [1.0, 1.25] {
+            let a = render_v1(&v1, scale, Some(&img)).unwrap_or_else(|e| panic!("{e}"));
+            let b = render(&p, scale, Some(&img)).unwrap_or_else(|e| panic!("{e}"));
+            assert_eq!(a, b, "at {scale}");
+        }
+    }
 }
