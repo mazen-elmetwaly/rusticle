@@ -566,5 +566,14 @@ impl eframe::App for SettingsApp {
         } else {
             self.autosave(&ctx);
         }
+        // Debug builds: `RUSTICLE_REPAINT_LOG=1` logs why each frame asked for
+        // another one, to keep the idle window at ~0 CPU.
+        #[cfg(debug_assertions)]
+        if std::env::var_os("RUSTICLE_REPAINT_LOG").is_some() {
+            let causes = ctx.repaint_causes();
+            if !causes.is_empty() {
+                log::info!("repaint: {causes:?}");
+            }
+        }
     }
 }
