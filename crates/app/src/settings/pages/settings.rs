@@ -7,6 +7,7 @@ use rusticle_core::config::{Binding, GameRule, HIDDEN_PROFILE};
 use super::super::SettingsApp;
 use super::super::keybind::{self, BindKind};
 use super::super::theme::color;
+use super::super::widgets;
 use super::{card, hint, switch_row, title};
 
 pub fn show(ui: &mut Ui, app: &mut SettingsApp) {
@@ -16,18 +17,9 @@ pub fn show(ui: &mut Ui, app: &mut SettingsApp) {
         .show(ui, |ui| {
             card(ui, "General", |ui| general(ui, app));
             card(ui, "Games", |ui| {
-                ui.horizontal_top(|ui| {
-                    ui.allocate_ui_with_layout(
-                        egui::vec2(200.0, 0.0),
-                        egui::Layout::top_down(egui::Align::Min),
-                        |ui| {
-                            ui.set_width(200.0);
-                            list(app, ui);
-                        },
-                    );
-                    ui.add_space(16.0);
-                    ui.vertical(|ui| details(app, ui));
-                });
+                list(app, ui);
+                ui.separator();
+                details(app, ui);
             });
             card(ui, "Fullscreen", |ui| super::super::checker::show(app, ui));
         });
@@ -89,19 +81,20 @@ fn list(app: &mut SettingsApp, ui: &mut egui::Ui) {
             app.info(format!("Deleted game {:?}.", removed.name));
         }
     });
-    ui.separator();
-    for (i, rule) in app.config.game_rules.iter().enumerate() {
-        let mut label = egui::RichText::new(&rule.name);
-        if app.rule == i {
-            label = label.color(color::ON_ACCENT);
-        } else if !rule.enabled {
-            label = label.color(color::MUTED);
+    ui.add_space(4.0);
+    ui.horizontal_wrapped(|ui| {
+        for (i, rule) in app.config.game_rules.iter().enumerate() {
+            let label = if rule.enabled {
+                rule.name.clone()
+            } else {
+                format!("{} (off)", rule.name)
+            };
+            if widgets::chip::chip(ui, app.motion, &label, app.rule == i).clicked() {
+                app.rule = i;
+            }
         }
-        if ui.selectable_label(app.rule == i, label).clicked() {
-            app.rule = i;
-        }
-    }
-    ui.add_space(8.0);
+    });
+    ui.add_space(6.0);
     hint(
         ui,
         "A game's slot keys only work while that game's window is focused, \
@@ -226,7 +219,7 @@ pub fn profile_combo(
     };
     egui::ComboBox::from_id_salt(id_salt)
         .selected_text(shown)
-        .width(200.0)
+        .width(170.0)
         .show_ui(ui, |ui| {
             ui.selectable_value(value, HIDDEN_PROFILE.to_owned(), "Hidden");
             for name in names {

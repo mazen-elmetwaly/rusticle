@@ -452,6 +452,25 @@ impl SettingsApp {
     /// Page links and the status card.
     fn sidebar(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
+        let games: Vec<&str> = self
+            .config
+            .game_rules
+            .iter()
+            .filter(|r| r.enabled)
+            .map(|r| r.name.as_str())
+            .collect();
+        let line = if games.is_empty() {
+            "No game rules on".to_owned()
+        } else {
+            format!("Rules on: {}", games.join(", "))
+        };
+        let slots_on = self.config.slots_enabled();
+        // The card sits at the bottom, sized to its text.
+        egui::Panel::bottom("volt_status_card")
+            .resizable(false)
+            .show_separator_line(false)
+            .frame(egui::Frame::NONE)
+            .show(ui, |ui| widgets::sidebar::status_card(ui, &line, slots_on));
         ui.spacing_mut().item_spacing.y = 4.0;
         for page in Page::ALL {
             let selected = self.page == page;
@@ -461,21 +480,6 @@ impl SettingsApp {
                 self.open_page(&ctx, page);
             }
         }
-        ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-            let games: Vec<&str> = self
-                .config
-                .game_rules
-                .iter()
-                .filter(|r| r.enabled)
-                .map(|r| r.name.as_str())
-                .collect();
-            let line = if games.is_empty() {
-                "No game rules on".to_owned()
-            } else {
-                format!("Rules on: {}", games.join(", "))
-            };
-            widgets::sidebar::status_card(ui, &line, self.config.slots_enabled());
-        });
     }
 
     /// The current page.

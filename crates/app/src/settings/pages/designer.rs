@@ -474,7 +474,7 @@ fn new_shapes() -> [Shape; 7] {
 
 /// Size controls for the layer's shape, then its look.
 fn layer_controls(ui: &mut Ui, l: &mut Layer) {
-    ui.spacing_mut().slider_width = 130.0;
+    ui.spacing_mut().slider_width = 120.0;
     match &mut l.shape {
         Shape::Cross(c) => {
             ui.add(Slider::new(&mut c.length, 0..=MAX_SIZE).text("Arm length"));
@@ -586,13 +586,13 @@ fn style(
             color_button(ui, &mut outline.color);
         });
     });
-    ui.horizontal_wrapped(|ui| {
-        ui.checkbox(&mut glow.enabled, "Glow");
-        ui.add_enabled_ui(glow.enabled, |ui| {
-            ui.add(Slider::new(&mut glow.radius, 0..=MAX_GLOW_RADIUS).text("Radius"));
+    ui.checkbox(&mut glow.enabled, "Glow");
+    ui.add_enabled_ui(glow.enabled, |ui| {
+        ui.indent("glow", |ui| {
+            ui.add(Slider::new(&mut glow.radius, 0..=MAX_GLOW_RADIUS).text("Glow radius"));
             ui.add(
                 Slider::new(&mut glow.strength, 0.0..=1.0)
-                    .text("Strength")
+                    .text("Glow strength")
                     .fixed_decimals(2),
             );
         });

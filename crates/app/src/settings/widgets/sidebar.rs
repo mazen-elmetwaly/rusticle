@@ -60,7 +60,6 @@ pub fn status_card(ui: &mut Ui, games: &str, slots_on: bool) {
         .inner_margin(12.0)
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            // Top to bottom even when the sidebar stacks it from the bottom.
             ui.vertical(|ui| {
                 ui.label(
                     egui::RichText::new(games)
