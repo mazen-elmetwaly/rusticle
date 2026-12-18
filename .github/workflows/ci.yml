@@ -35,3 +35,22 @@ jobs:
 
       - name: cargo build --release
         run: cargo build --release --workspace
+
+  package:
+    name: zip + MSI packaging
+    runs-on: windows-latest
+    needs: check
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build the packages
+        shell: pwsh
+        run: ./packaging/build.ps1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rusticle-packages
+          path: dist/
+          retention-days: 7

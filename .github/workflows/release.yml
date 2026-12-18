@@ -1,0 +1,50 @@
+name: Release
+
+# Push a tag like v0.2.0 (matching the version in Cargo.toml) to build the
+# portable zip, the MSI and the winget manifests, and attach them to a
+# *draft* GitHub Release. Review the draft, then publish it by hand.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  release:
+    name: Build and draft the release
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Check the tag matches Cargo.toml
+        shell: pwsh
+        run: |
+          $meta = cargo metadata --format-version 1 --no-deps | ConvertFrom-Json
+          $version = ($meta.packages | Where-Object { $_.name -eq "rusticle" }).version
+          if ("v$version" -ne "${{ github.ref_name }}") {
+            throw "Tag ${{ github.ref_name }} does not match Cargo.toml version $version"
+          }
+
+      - name: Test
+        run: cargo test --workspace --locked
+
+      - name: Build the packages
+        shell: pwsh
+        run: ./packaging/build.ps1
+
+      - name: Draft the GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          Compress-Archive -Path dist/winget/* -DestinationPath dist/winget-manifests.zip
+          $files = Get-ChildItem dist -File | ForEach-Object { $_.FullName }
+          gh release create "${{ github.ref_name }}" $files `
+            --draft --title "Rusticle ${{ github.ref_name }}" --generate-notes

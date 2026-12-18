@@ -377,8 +377,8 @@ impl Overlay {
             log::warn!("game is in exclusive fullscreen; overlay may be hidden");
             self.tray.notify(
                 "Crosshair may be hidden",
-                "The game is in exclusive fullscreen. Run the Fullscreen Checker 
-                 (Settings → General), or switch to Game Bar mode.",
+                "The game is in exclusive fullscreen. In Rusticle settings, open More \
+                 settings → General → Check fullscreen, or play in Windowed Fullscreen.",
             );
         }
     }

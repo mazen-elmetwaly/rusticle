@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="windows-1252"?>
+<!--
+  Rusticle MSI (WiX Toolset v3, built with cargo-wix; see packaging/build.ps1).
+
+  - Installs for the current user only (no admin prompt) into
+    %LOCALAPPDATA%\Programs\Rusticle.
+  - Start menu and desktop shortcuts; uninstall from Windows Settings.
+  - "Start Rusticle with Windows" stays an in-app setting (Settings, More
+    settings, General) so the app and the installer can't disagree about it.
+  - Overlay mode only. The Xbox Game Bar widget is not part of this installer.
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product
+      Id="*"
+      Name="Rusticle"
+      UpgradeCode="550372A8-C87C-4583-9725-2C78A968BD3B"
+      Manufacturer="Rusticle"
+      Language="1033"
+      Codepage="1252"
+      Version="$(var.Version)">
+
+    <Package
+        Id="*"
+        Keywords="Installer"
+        Description="Rusticle crosshair overlay"
+        Manufacturer="Rusticle"
+        InstallerVersion="500"
+        Languages="1033"
+        Compressed="yes"
+        InstallScope="perUser"
+        InstallPrivileges="limited"
+        SummaryCodepage="1252"
+        Platform="x64" />
+
+    <MajorUpgrade
+        Schedule="afterInstallInitialize"
+        AllowSameVersionUpgrades="yes"
+        DowngradeErrorMessage="A newer version of Rusticle is already installed." />
+
+    <Media Id="1" Cabinet="rusticle.cab" EmbedCab="yes" DiskPrompt="Rusticle installer" />
+    <Property Id="DiskPrompt" Value="Rusticle installer" />
+
+    <Icon Id="RusticleIcon" SourceFile="crates\app\assets\rusticle.ico" />
+    <Property Id="ARPPRODUCTICON" Value="RusticleIcon" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/mazen-elmetwaly/rusticle" />
+    <Property Id="ARPNOREPAIR" Value="yes" Secure="yes" />
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="UserProgramsFolder" Name="Programs">
+          <Directory Id="APPLICATIONFOLDER" Name="Rusticle" />
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder" />
+      <Directory Id="DesktopFolder" />
+    </Directory>
+
+    <!-- Per-user components keep their key path in HKCU (ICE38) and remove
+         the folders they create (ICE64). -->
+    <DirectoryRef Id="APPLICATIONFOLDER">
+      <Component Id="MainExecutable" Guid="82234FC3-AF8A-49AD-92AC-C770F091FB3D">
+        <File Id="RusticleExe" Name="rusticle.exe" Source="$(var.CargoTargetBinDir)\rusticle.exe" />
+        <File Id="LicenseTxt" Name="LICENSE.txt" Source="LICENSE" />
+        <RegistryValue Root="HKCU" Key="Software\Rusticle" Name="InstallDir" Type="string"
+                       Value="[APPLICATIONFOLDER]" KeyPath="yes" />
+        <RemoveFolder Id="RemoveApplicationFolder" Directory="APPLICATIONFOLDER" On="uninstall" />
+        <RemoveFolder Id="RemoveUserProgramsFolder" Directory="UserProgramsFolder" On="uninstall" />
+      </Component>
+    </DirectoryRef>
+
+    <DirectoryRef Id="ProgramMenuFolder">
+      <Component Id="StartMenuShortcut" Guid="794F70ED-8681-4B22-8AAA-25C964208248">
+        <Shortcut Id="StartMenuRusticle" Name="Rusticle" Description="Crosshair overlay"
+                  Target="[APPLICATIONFOLDER]rusticle.exe" WorkingDirectory="APPLICATIONFOLDER"
+                  Icon="RusticleIcon" />
+        <RegistryValue Root="HKCU" Key="Software\Rusticle" Name="StartMenuShortcut" Type="integer"
+                       Value="1" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+
+    <DirectoryRef Id="DesktopFolder">
+      <Component Id="DesktopShortcut" Guid="026EEAA1-442A-441F-8F1C-93B9E9EA48AA">
+        <Shortcut Id="DesktopRusticle" Name="Rusticle" Description="Crosshair overlay"
+                  Target="[APPLICATIONFOLDER]rusticle.exe" WorkingDirectory="APPLICATIONFOLDER"
+                  Icon="RusticleIcon" />
+        <RegistryValue Root="HKCU" Key="Software\Rusticle" Name="DesktopShortcut" Type="integer"
+                       Value="1" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+
+    <Feature Id="Complete" Title="Rusticle" Level="1" Absent="disallow">
+      <ComponentRef Id="MainExecutable" />
+      <ComponentRef Id="StartMenuShortcut" />
+      <ComponentRef Id="DesktopShortcut" />
+    </Feature>
+
+    <!-- Minimal UI: the MIT license, Install, then "Start Rusticle now". -->
+    <WixVariable Id="WixUILicenseRtf" Value="packaging\wix\License.rtf" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Start Rusticle now" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <Property Id="WixShellExecTarget" Value="[#RusticleExe]" />
+    <CustomAction Id="LaunchRusticle" BinaryKey="WixCA" DllEntry="WixShellExec" Impersonate="yes" />
+    <UI>
+      <UIRef Id="WixUI_Minimal" />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchRusticle">
+        WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 and NOT Installed
+      </Publish>
+    </UI>
+  </Product>
+</Wix>

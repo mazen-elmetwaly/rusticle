@@ -170,7 +170,7 @@ Reads only Windows settings and **never touches Fortnite's files**:
    - HKCU items can be fixed directly.
    - HKLM items need admin, so relaunch `rusticle.exe --fix-fullscreen` elevated (UAC prompt) to do only that one job.
    - Keep a backup of the old values in `%APPDATA%\Rusticle\backup.json` and offer an "Undo" button.
-4. Live warning: while the Fortnite rule's exe is in the foreground, if `SHQueryUserNotificationState` returns `QUNS_RUNNING_D3D_FULL_SCREEN` (true exclusive fullscreen, which hides normal overlays), show **one** tray notification per session: "Crosshair may be hidden. Run the Fullscreen Checker, or switch to Game Bar mode."
+4. Live warning: while the Fortnite rule's exe is in the foreground, if `SHQueryUserNotificationState` returns `QUNS_RUNNING_D3D_FULL_SCREEN` (true exclusive fullscreen, which hides normal overlays), show **one** tray notification per session: "Crosshair may be hidden. Run the Fullscreen Checker, or play in Windowed Fullscreen." (Game Bar mode is deferred, see Phase 8.)
 
 #### Display mode B: Game Bar widget (for true exclusive fullscreen)
 Xbox Game Bar can draw official widgets on top of exclusive-fullscreen DirectX games. This is a Microsoft-supported overlay with no injection.
@@ -409,18 +409,22 @@ Claude Code: do one phase at a time. Don't start the next phase until every ✅ 
 - ✅ Test matrix in Fortnite **Fullscreen** with DX11, DX12 and Performance mode: crosshair visible with Windows defaults; after enabling "Disable fullscreen optimizations" on the exe, the Checker shows red, and "Fix" makes the crosshair visible again after a Fortnite restart. Record results in README.
 
 ### Phase 8: Game Bar widget (display mode B)
+> **Deferred (2026-12-18, user's choice).** The SDK (Microsoft.Gaming.XboxGameBar 7.3) has pinning, click-through and opacity (all user-controlled, read-only for the widget), but no official source confirms that pinned widgets show over *exclusive* fullscreen games, and Fortnite's Fullscreen already works with mode A when fullscreen optimizations are on. Before building it, test with the built-in Performance widget pinned in a game with "Disable fullscreen optimizations" ticked. The settings window no longer offers Game Bar mode; a config with `display_mode = "gamebar"` uses the overlay.
 - [ ] C# UWP widget with the Xbox Game Bar Widget SDK: transparent, click-through, pinnable, no chrome; shows the PNG for the active profile
 - [ ] MSIX package containing full-trust `rusticle.exe` + widget; App Service connection; PNG export to LocalFolder
 - [ ] Settings: display mode switch + "How to pin the widget (Win+G)" tutorial
 - ✅ In a true exclusive-fullscreen DirectX game, the crosshair shows; slot keys and aim action still switch it instantly; the overlay window stays hidden in this mode
 
 ### Phase 9: Release (Windows)
-- [ ] Portable `.zip` (exe + README + LICENSE). Overlay mode only; README says Game Bar mode needs the installer.
-- [ ] MSI via `cargo-wix` (Start menu shortcut, uninstaller, optional autostart checkbox). Overlay mode only.
-- [ ] **MSIX** (full version with Game Bar widget). It must be signed: a self-signed cert for testing; for public release use the Microsoft Store (which signs it) or a real code-signing cert.
-- [ ] winget manifests in `packaging/winget/` (point at the MSIX or MSI) + instructions to submit to `microsoft/winget-pkgs`
-- [ ] `release.yml` builds zip, msi and msix on a `v*` tag and attaches them to the GitHub Release
-- [ ] README: features, preset gallery (screenshots), install options, display modes + Fullscreen Checker, safety section from §3, performance table vs other crosshair apps
+- [x] Portable `.zip` (exe + README + LICENSE). Overlay mode only.
+- [x] MSI via `cargo-wix` + WiX 3.14 (fetched by `packaging/build.ps1`, checksum-pinned): per-user install (no admin), Start menu + desktop shortcuts, uninstall from Settings → Apps. Overlay mode only.
+  - Changed: instead of an autostart checkbox, the last page has "Start Rusticle now". "Start with Windows" stays an in-app setting, because the overlay keeps the Run key in sync with `config.toml` and would undo an installer-written value.
+- [ ] **MSIX** (full version with Game Bar widget). Deferred with Phase 8. It must be signed: a self-signed cert for testing; for public release use the Microsoft Store (which signs it) or a real code-signing cert.
+- [x] winget manifests in `packaging/winget/` (point at the MSI; filled in per release by `build.ps1`) + instructions to submit to `microsoft/winget-pkgs`
+- [x] `release.yml` builds zip + msi on a `v*` tag (tag must match Cargo.toml) and attaches them, the checksums and the winget manifests to a **draft** GitHub Release. CI also builds the packages on every PR.
+- [x] README: features, preset gallery (rendered by `cargo run -p rusticle-core --example preset_gallery`), install options, display modes + Fullscreen Checker, safety section from §3, performance table
+  - Still to do: a settings-window screenshot, and the comparison with other crosshair apps (needs measuring on Windows).
+- [x] Exe version info (name, version, description) generated from Cargo.toml by `build.rs`
 - Note: unsigned exes trigger SmartScreen warnings. Look into free code signing for open source (e.g. SignPath Foundation).
 - ✅ A fresh Windows VM can install from every method; the performance numbers are recorded
 
