@@ -2161,7 +2161,7 @@ dependencies = [
 
 [[package]]
 name = "rusticle"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "eframe",
@@ -2174,7 +2174,7 @@ dependencies = [
 
 [[package]]
 name = "rusticle-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64",
  "miniz_oxide 0.9.1",

@@ -452,6 +452,7 @@ Plan: `docs/superpowers/plans/2026-12-18-volt-redesign.md`.
 - [x] Stage C: Volt theme, Lilita One, motion helpers (respect "Animation effects"), widgets, shell and the six pages
 - [x] Stage D: overlay review (no changes needed), measurements (exe 4.83 MB, overlay 2.2 MB private with a glowing crosshair and 30 Saved, 0 ms idle CPU, startup 40–110 ms), README and docs
 - ✅ Old configs and share codes keep working; every preset renders at 1× and 2×; all four checks green on Windows
+- [ ] **v0.2.0 release** (version bumped; tag, draft, check, publish, winget update)
 
 ---
 
