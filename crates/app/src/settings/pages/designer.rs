@@ -45,7 +45,7 @@ impl Default for State {
     }
 }
 
-const PREVIEW_WIDTH: f32 = 320.0;
+const PREVIEW_WIDTH: f32 = 280.0;
 
 pub fn show(ui: &mut Ui, app: &mut SettingsApp) {
     super::title(ui, "Designer", Some("exact sizes, layers, your own image"));
@@ -474,7 +474,7 @@ fn new_shapes() -> [Shape; 7] {
 
 /// Size controls for the layer's shape, then its look.
 fn layer_controls(ui: &mut Ui, l: &mut Layer) {
-    ui.spacing_mut().slider_width = 120.0;
+    ui.spacing_mut().slider_width = 100.0;
     match &mut l.shape {
         Shape::Cross(c) => {
             ui.add(Slider::new(&mut c.length, 0..=MAX_SIZE).text("Arm length"));
