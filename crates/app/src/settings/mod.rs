@@ -12,6 +12,11 @@ mod designer;
 mod games;
 mod general;
 mod keybind;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the Volt widgets use it from Task 8")
+)]
+mod motion;
 mod preview;
 mod profiles;
 mod simple;
@@ -66,13 +71,11 @@ pub fn run() -> anyhow::Result<()> {
         ..Default::default()
     };
     let monitors = overlay::monitor::list();
-    let fonts = system_fonts()?;
     eframe::run_native(
         TITLE,
         options,
         Box::new(move |cc| {
-            cc.egui_ctx.set_fonts(fonts);
-            theme::apply(&cc.egui_ctx);
+            theme::install(&cc.egui_ctx);
             Ok(Box::new(SettingsApp::new(
                 config,
                 data_dir,
@@ -83,56 +86,6 @@ pub fn run() -> anyhow::Result<()> {
     )
     .map_err(|e| anyhow::anyhow!("{e}"))
     .context("could not open the settings window")
-}
-
-/// Uses the fonts every Windows 10/11 install has (Segoe UI, Consolas, and
-/// Segoe UI Symbol for ★ → …) instead of bundling ~1.4 MB of fonts in the exe.
-fn system_fonts() -> anyhow::Result<egui::FontDefinitions> {
-    let windir = std::env::var_os("WINDIR").context("%WINDIR% is not set")?;
-    let dir = PathBuf::from(windir).join("Fonts");
-    let mut defs = egui::FontDefinitions::empty();
-    let mut loaded = |key: &str, file: &str| match std::fs::read(dir.join(file)) {
-        Ok(bytes) => {
-            defs.font_data.insert(
-                key.to_owned(),
-                std::sync::Arc::new(egui::FontData::from_owned(bytes)),
-            );
-            true
-        }
-        Err(e) => {
-            log::warn!("font {file} not loaded: {e}");
-            false
-        }
-    };
-    let ui = loaded("ui", "segoeui.ttf");
-    let mono = loaded("mono", "consola.ttf");
-    let symbols = loaded("symbols", "seguisym.ttf");
-    // Headings: Bahnschrift ships with Windows 10 1709+ and 11.
-    let display = loaded("display", "bahnschrift.ttf");
-    if !ui {
-        anyhow::bail!("could not load the Segoe UI font from {}", dir.display());
-    }
-    let chain = |first: &str| {
-        let mut keys = vec![first.to_owned()];
-        if first != "ui" {
-            keys.push("ui".to_owned());
-        }
-        if symbols {
-            keys.push("symbols".to_owned());
-        }
-        keys
-    };
-    defs.families
-        .insert(egui::FontFamily::Proportional, chain("ui"));
-    defs.families.insert(
-        egui::FontFamily::Monospace,
-        chain(if mono { "mono" } else { "ui" }),
-    );
-    defs.families.insert(
-        theme::display(),
-        chain(if display { "display" } else { "ui" }),
-    );
-    Ok(defs)
 }
 
 fn window_icon() -> Option<egui::IconData> {

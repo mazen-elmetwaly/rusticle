@@ -160,9 +160,9 @@ Old files removed at the end of Task 9: `settings/{simple,designer,profiles,gene
 - `overlay::sysparams::animations_enabled() -> bool` — `SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION)`, `true` on error.
 - Font subset made once with `pyftsubset LilitaOne-Regular.ttf --unicodes=U+0020-007E,U+00A0-00FF,U+2013-2014,U+2018-201D,U+2022,U+2026,U+2665 --output-file=…` from the Google Fonts repo copy; record the command and source URL in `THIRD-PARTY-NOTICES.txt`.
 
-- [ ] **Step 1: Tests** — `motion::tests::{disabled_snaps_to_end, ease_out_bounds, overshoot_ends_at_1}`; `theme::tests::muted_text_contrast_at_least_4_5_on_panel` (WCAG formula on the constants); `theme::tests::lilita_subset_is_truetype_and_small` (file starts with `00 01 00 00` and is < 60 KB).
-- [ ] **Step 2:** Implement; tests PASS (Linux); Windows clippy clean.
-- [ ] **Step 3:** Commit `app: Volt theme, Lilita One subset, motion helpers`.
+- [x] **Step 1: Tests** — `motion::tests::{disabled_snaps_to_end, ease_out_bounds, overshoot_ends_at_1}`; `theme::tests::muted_text_contrast_at_least_4_5_on_panel` (WCAG formula on the constants); `theme::tests::lilita_subset_is_truetype_and_small` (file starts with `00 01 00 00` and is < 60 KB).
+- [x] **Step 2:** Implement; tests PASS (Linux); Windows clippy clean.
+- [x] **Step 3:** Commit `app: Volt theme, Lilita One subset, motion helpers`.
 
 ### Task 8: Widgets and app shell
 

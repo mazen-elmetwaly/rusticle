@@ -1,5 +1,5 @@
 # Builds the Windows release packages into dist\ (PLAN.md Phase 9):
-#   rusticle-<version>-portable.zip   rusticle.exe + README.md + LICENSE
+#   rusticle-<version>-portable.zip   rusticle.exe + README.md + LICENSE + THIRD-PARTY-NOTICES.txt
 #   rusticle-<version>-x64.msi        per-user installer (cargo-wix + WiX 3.14)
 #   SHA256SUMS.txt                    checksums of both
 #   winget\                           winget manifests filled in for this version
@@ -54,7 +54,7 @@ if ($exeMb -ge 5) { Write-Warning "rusticle.exe is $exeMb MB, over the 5 MB targ
 $stage = Join-Path $root "target\package\portable"
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 New-Item -ItemType Directory $stage | Out-Null
-Copy-Item $exe, "README.md", "LICENSE" $stage
+Copy-Item $exe, "README.md", "LICENSE", "THIRD-PARTY-NOTICES.txt" $stage
 $zipName = "rusticle-$version-portable.zip"
 Compress-Archive -Path (Join-Path $stage "*") -DestinationPath (Join-Path $dist $zipName)
 

@@ -13,6 +13,8 @@ mod input;
 pub mod instance;
 pub mod monitor;
 pub mod reload;
+#[expect(dead_code, reason = "the Volt settings window reads it from Task 8")]
+pub mod sysparams;
 mod tray;
 mod window;
 

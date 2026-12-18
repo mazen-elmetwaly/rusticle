@@ -61,6 +61,7 @@
       <Component Id="MainExecutable" Guid="82234FC3-AF8A-49AD-92AC-C770F091FB3D">
         <File Id="RusticleExe" Name="rusticle.exe" Source="$(var.CargoTargetBinDir)\rusticle.exe" />
         <File Id="LicenseTxt" Name="LICENSE.txt" Source="LICENSE" />
+        <File Id="ThirdPartyNotices" Name="THIRD-PARTY-NOTICES.txt" Source="THIRD-PARTY-NOTICES.txt" />
         <RegistryValue Root="HKCU" Key="Software\Rusticle" Name="InstallDir" Type="string"
                        Value="[APPLICATIONFOLDER]" KeyPath="yes" />
         <RemoveFolder Id="RemoveApplicationFolder" Directory="APPLICATIONFOLDER" On="uninstall" />
