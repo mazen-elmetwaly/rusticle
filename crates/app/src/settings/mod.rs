@@ -8,16 +8,10 @@
 mod checker;
 #[cfg(debug_assertions)]
 mod debug_shots;
-mod designer;
-mod games;
-mod general;
 mod keybind;
 mod motion;
-mod preview;
-mod profiles;
-mod simple;
+mod pages;
 mod theme;
-#[expect(dead_code, reason = "the Volt pages use it in Task 9")]
 mod thumbs;
 mod widgets;
 
@@ -196,18 +190,21 @@ pub struct SettingsApp {
     /// When the current page was opened (egui time), for the cross-fade.
     page_opened: f64,
     motion: motion::Motion,
-    #[expect(dead_code, reason = "the Volt pages use it in Task 9")]
     thumbs: thumbs::Thumbs,
     /// Profile shown in the designer and highlighted in the profile list.
     selected: usize,
     /// Game rule shown in the Games tab.
     rule: usize,
     capture: keybind::Capture,
-    previews: preview::Previews,
-    designer: designer::State,
-    profiles: profiles::State,
+    previews: thumbs::Previews,
+    designer: pages::designer::State,
     checker: checker::State,
-    simple: simple::State,
+    /// The open crosshair pick (Crosshairs page side panel).
+    pick: Option<pages::crosshairs::Pick>,
+    search: String,
+    category: Option<rusticle_core::presets::Category>,
+    /// The "Saved" chip is selected.
+    show_saved: bool,
     picker: Option<Picker>,
     notice: Option<Notice>,
     /// Why the current edits can't be saved (validation error).
@@ -233,7 +230,7 @@ impl SettingsApp {
         Self {
             saved: config.clone(),
             config,
-            previews: preview::Previews::new(data_dir.clone()),
+            previews: thumbs::Previews::new(data_dir.clone()),
             data_dir,
             monitors,
             page: Page::Crosshairs,
@@ -246,10 +243,12 @@ impl SettingsApp {
             selected: 0,
             rule: 0,
             capture: keybind::Capture::default(),
-            designer: designer::State::default(),
-            profiles: profiles::State::default(),
+            designer: pages::designer::State::default(),
             checker: checker::State::default(),
-            simple: simple::State::default(),
+            pick: None,
+            search: String::new(),
+            category: None,
+            show_saved: false,
             picker: None,
             notice,
             problem: None,
@@ -316,7 +315,7 @@ impl SettingsApp {
             Ok(name) => {
                 self.previews.forget_image(&name);
                 if let Some(p) = self.config.profiles.get_mut(index) {
-                    designer::set_image(p, &name);
+                    pages::designer::set_image(p, &name);
                 }
                 self.info(format!("Image copied to images\\{name}"));
             }
@@ -386,7 +385,7 @@ impl SettingsApp {
                 }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                // Files are for "More settings"; the simple page stays simple.
+                // The start page stays simple; files are for the other pages.
                 if self.page != Page::Crosshairs
                     && ui.button("Open config folder").clicked()
                     && let Err(e) = std::process::Command::new("explorer.exe")
@@ -404,6 +403,10 @@ impl SettingsApp {
     /// Switches page and starts the cross-fade.
     fn open_page(&mut self, ctx: &egui::Context, page: Page) {
         if self.page != page {
+            if page != Page::Crosshairs {
+                // A preview never outlives its page.
+                pages::crosshairs::cancel(self);
+            }
             self.page = page;
             self.page_opened = ctx.input(|i| i.time);
         }
@@ -475,26 +478,15 @@ impl SettingsApp {
         });
     }
 
-    /// The current page. Until Task 9 these are the old pages in the new frame.
+    /// The current page.
     fn page_body(&mut self, ui: &mut egui::Ui) {
         match self.page {
-            Page::Crosshairs => simple::show(self, ui),
-            Page::WeaponSlots => {
-                ui.label(egui::RichText::new("Weapon slots").font(theme::heading(28.0)));
-                ui.add_space(8.0);
-                simple::footer(self, ui);
-            }
-            Page::Designer => {
-                egui::ScrollArea::vertical()
-                    .id_salt("designer_page")
-                    .show(ui, |ui| {
-                        designer::show(self, ui);
-                        ui.separator();
-                        profiles::show(self, ui);
-                    });
-            }
-            Page::Position | Page::Settings => general::show(self, ui),
-            Page::Keybinds => games::show(self, ui),
+            Page::Crosshairs => pages::crosshairs::show(ui, self),
+            Page::Designer => pages::designer::show(ui, self),
+            Page::Position => pages::position::show(ui, self),
+            Page::WeaponSlots => pages::weapon_slots::show(ui, self),
+            Page::Keybinds => pages::keybinds::show(ui, self),
+            Page::Settings => pages::settings::show(ui, self),
         }
     }
 }
@@ -505,6 +497,12 @@ impl eframe::App for SettingsApp {
         #[cfg(debug_assertions)]
         if let Some(page) = self.shots.step(&ctx) {
             self.open_page(&ctx, page);
+        }
+        #[cfg(debug_assertions)]
+        if let Some(id) = self.shots.take_pick()
+            && let Some(preset) = presets::by_id(&id)
+        {
+            pages::crosshairs::debug_preview(self, preset.id);
         }
         #[cfg(debug_assertions)]
         if self.shots.take_check() {
@@ -555,6 +553,8 @@ impl eframe::App for SettingsApp {
 
         self.clamp_selection();
         if ctx.input(|i| i.viewport().close_requested()) {
+            // Closing mid-preview puts back what was there (like Cancel).
+            pages::crosshairs::cancel(self);
             // Don't lose the last edit to the save delay.
             if self.config != self.saved && self.config.validate().is_ok() {
                 self.save_now();

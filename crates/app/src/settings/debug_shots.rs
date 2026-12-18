@@ -21,6 +21,9 @@ pub struct Shots {
     edit: Option<u32>,
     /// `RUSTICLE_SHOT_CHECK`: run the Fullscreen Checker (read-only) once.
     check: bool,
+    /// `RUSTICLE_SHOT_PICK=<preset id>`: open the picker on it once, to see
+    /// the side panel.
+    pick: Option<String>,
 }
 
 impl Shots {
@@ -32,12 +35,18 @@ impl Shots {
                 .ok()
                 .and_then(|v| v.parse().ok()),
             check: std::env::var_os("RUSTICLE_SHOT_CHECK").is_some(),
+            pick: std::env::var("RUSTICLE_SHOT_PICK").ok(),
         }
     }
 
     /// Whether to run the checker, once.
     pub fn take_check(&mut self) -> bool {
         std::mem::take(&mut self.check)
+    }
+
+    /// The scripted pick, once.
+    pub fn take_pick(&mut self) -> Option<String> {
+        self.pick.take()
     }
 
     /// The scripted dot radius, once.

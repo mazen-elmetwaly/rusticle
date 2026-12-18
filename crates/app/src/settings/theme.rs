@@ -195,21 +195,6 @@ pub fn paint_scene(painter: &Painter, rect: Rect) {
     );
 }
 
-// ---- Stage C transition: the old pages still use these names. They go
-// away with those pages at the end of Task 9.
-pub const LOBBY: Color32 = color::TILE;
-pub const LOBBY_HI: Color32 = color::HOVER;
-pub const LINE: Color32 = color::LINE;
-pub const SUN: Color32 = color::ACCENT;
-pub const GO: Color32 = color::ACCENT;
-pub const INK: Color32 = color::TEXT;
-pub const MIST: Color32 = color::MUTED;
-pub const ON_SUN: Color32 = color::ON_ACCENT;
-
-pub fn display_font(size: f32) -> FontId {
-    heading(size)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

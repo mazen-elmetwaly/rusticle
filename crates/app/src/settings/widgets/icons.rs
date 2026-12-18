@@ -173,7 +173,6 @@ pub fn heart_filled(painter: &Painter, rect: Rect, color: Color32) {
     ));
 }
 
-#[expect(dead_code, reason = "the Crosshairs page uses it in Task 9")]
 pub fn search(painter: &Painter, rect: Rect, color: Color32) {
     let g = Grid::new(rect, color);
     g.circle(painter, 10.5, 10.5, 6.5);
@@ -181,7 +180,6 @@ pub fn search(painter: &Painter, rect: Rect, color: Color32) {
 }
 
 /// A small trash can, for deleting a Saved crosshair.
-#[expect(dead_code, reason = "the Crosshairs page uses it in Task 9")]
 pub fn trash(painter: &Painter, rect: Rect, color: Color32) {
     let g = Grid::new(rect, color);
     g.line(painter, &[(4.0, 7.0), (20.0, 7.0)]);

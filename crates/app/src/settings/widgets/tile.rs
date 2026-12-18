@@ -14,40 +14,52 @@ pub const HEIGHT: f32 = 158.0;
 /// The square the crosshair is drawn in (before the hover zoom).
 const ART: f32 = 84.0;
 
-pub struct TileResponse {
-    pub clicked: bool,
-    pub heart_toggled: bool,
-    pub response: egui::Response,
+/// The small button in the tile's top-right corner.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Corner {
+    /// A heart: filled when the crosshair is in Saved.
+    Heart { saved: bool },
+    /// A trash can, on Saved tiles.
+    Delete,
+    /// Nothing in the corner.
+    None,
 }
 
-/// Draws one tile across the available width. `saved` flips when the heart
-/// is clicked (the caller saves or unsaves).
+pub struct TileResponse {
+    pub clicked: bool,
+    /// The heart or trash can was clicked.
+    pub corner_clicked: bool,
+}
+
+/// Draws one tile across the available width.
 pub fn tile(
     ui: &mut Ui,
     motion: Motion,
     thumb: Option<&TextureHandle>,
     name: &str,
     selected: bool,
-    saved: &mut bool,
+    corner: Corner,
 ) -> TileResponse {
     let size = vec2(ui.available_width(), HEIGHT);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     let id = response.id;
     let heart_rect = Rect::from_min_size(rect.right_top() + vec2(-32.0, 8.0), vec2(24.0, 24.0));
-    let heart = ui.interact(heart_rect, id.with("heart"), Sense::click());
+    let heart = ui.interact(heart_rect, id.with("corner"), Sense::click());
     let hovered = response.hovered() || heart.hovered();
-    let heart_toggled = heart.clicked();
-    if heart_toggled {
-        *saved = !*saved;
-    }
+    let heart_toggled = heart.clicked() && corner != Corner::None;
+    let heart = match corner {
+        Corner::None => heart,
+        Corner::Heart { saved: true } => heart.on_hover_text("Remove from Saved"),
+        Corner::Heart { saved: false } => heart.on_hover_text("Add to Saved"),
+        Corner::Delete => heart.on_hover_text("Delete this saved crosshair"),
+    };
     response.widget_info(|| {
         egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), selected, name)
     });
     if !ui.is_rect_visible(rect) {
         return TileResponse {
             clicked: response.clicked() && !heart_toggled,
-            heart_toggled,
-            response,
+            corner_clicked: heart_toggled,
         };
     }
 
@@ -105,23 +117,28 @@ pub fn tile(
         name_color,
     );
 
-    // The heart shows on hover, and always once saved.
-    let heart_rect = heart_rect.translate(vec2(0.0, -3.0 * h));
-    if *saved {
-        icons::heart_filled(painter, heart_rect.shrink(3.0), color::ACCENT);
-    } else if h > 0.0 {
-        let c = if heart.hovered() {
-            color::TEXT
-        } else {
-            color::MUTED
-        };
-        icons::heart(painter, heart_rect.shrink(3.0), c.gamma_multiply(h));
+    // The heart shows on hover, and always once saved; the trash on hover.
+    let icon_rect = heart_rect.translate(vec2(0.0, -3.0 * h)).shrink(3.0);
+    let idle = if heart.hovered() {
+        color::TEXT
+    } else {
+        color::MUTED
+    };
+    match corner {
+        Corner::Heart { saved: true } => icons::heart_filled(painter, icon_rect, color::ACCENT),
+        Corner::Heart { saved: false } if h > 0.0 => {
+            icons::heart(painter, icon_rect, idle.gamma_multiply(h));
+        }
+        Corner::Delete if h > 0.0 => {
+            let c = if heart.hovered() { color::DANGER } else { idle };
+            icons::trash(painter, icon_rect, c.gamma_multiply(h));
+        }
+        Corner::Heart { .. } | Corner::Delete | Corner::None => {}
     }
 
     let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
     TileResponse {
         clicked: response.clicked() && !heart_toggled,
-        heart_toggled,
-        response,
+        corner_clicked: heart_toggled,
     }
 }

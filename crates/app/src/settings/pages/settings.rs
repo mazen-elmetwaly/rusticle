@@ -1,24 +1,64 @@
-//! Games tab (PLAN.md §4.3): game rules and their slot-key bindings.
+//! Settings page: start with Windows, capture hiding, game rules with
+//! their slot keys, and the Fullscreen Checker.
 
-use eframe::egui;
+use eframe::egui::{self, RichText, Ui};
 use rusticle_core::config::{Binding, GameRule, HIDDEN_PROFILE};
 
-use super::SettingsApp;
-use super::keybind::{self, BindKind};
+use super::super::SettingsApp;
+use super::super::keybind::{self, BindKind};
+use super::super::theme::color;
+use super::{card, hint, switch_row, title};
 
-pub fn show(app: &mut SettingsApp, ui: &mut egui::Ui) {
-    egui::Panel::left("game_list")
-        .resizable(false)
-        .exact_size(210.0)
-        .show(ui, |ui| list(app, ui));
-
+pub fn show(ui: &mut Ui, app: &mut SettingsApp) {
+    title(ui, "Settings", None);
     egui::ScrollArea::vertical()
-        .id_salt("game_details")
-        .show(ui, |ui| details(app, ui));
+        .id_salt("settings_page")
+        .show(ui, |ui| {
+            card(ui, "General", |ui| general(ui, app));
+            card(ui, "Games", |ui| {
+                ui.columns(2, |cols| {
+                    list(app, &mut cols[0]);
+                    details(app, &mut cols[1]);
+                });
+            });
+            card(ui, "Fullscreen", |ui| super::super::checker::show(app, ui));
+        });
+}
+
+fn general(ui: &mut Ui, app: &mut SettingsApp) {
+    let motion = app.motion;
+    let c = &mut app.config;
+    switch_row(
+        ui,
+        motion,
+        &mut c.start_with_windows,
+        "Start Rusticle with Windows",
+        "The crosshair is ready when you log in.",
+    );
+    ui.add_space(8.0);
+    switch_row(
+        ui,
+        motion,
+        &mut c.hide_from_capture,
+        "Hide from recordings and streams",
+        "OBS, Discord and screenshots won't show it. You still see it.",
+    );
+    ui.add_space(8.0);
+    // Only the normal overlay ships for now. The Xbox Game Bar widget mode
+    // (PLAN.md Phase 8) is deferred, so it is not offered here; a config
+    // that still says "gamebar" simply uses the overlay.
+    hint(
+        ui,
+        "Rusticle draws the crosshair as a normal overlay: Windowed, Windowed Fullscreen, \
+         and Fullscreen with Windows' fullscreen optimizations on (the default).",
+    );
+    hint(
+        ui,
+        "Some tournaments ban crosshair overlays. Following each game's rules is up to you.",
+    );
 }
 
 fn list(app: &mut SettingsApp, ui: &mut egui::Ui) {
-    ui.heading("Games");
     ui.horizontal(|ui| {
         if ui.button("Add game").clicked() {
             app.config.game_rules.push(GameRule {
@@ -52,7 +92,8 @@ fn list(app: &mut SettingsApp, ui: &mut egui::Ui) {
         }
     }
     ui.add_space(8.0);
-    ui.weak(
+    hint(
+        ui,
         "A game's slot keys only work while that game's window is focused, \
          so typing in Discord never switches crosshairs.",
     );
@@ -67,7 +108,7 @@ fn details(app: &mut SettingsApp, ui: &mut egui::Ui) {
         ..
     } = app;
     let Some(rule) = config.game_rules.get_mut(*rule) else {
-        ui.weak("No games yet. Click \"Add game\".");
+        hint(ui, "No games yet. Click \"Add game\".");
         return;
     };
 
@@ -84,8 +125,11 @@ fn details(app: &mut SettingsApp, ui: &mut egui::Ui) {
         });
 
     ui.add_space(6.0);
-    ui.strong("Game executables");
-    ui.weak("The exe name from Task Manager → Details, e.g. FortniteClient-Win64-Shipping.exe");
+    ui.label(RichText::new("Game executables").strong());
+    hint(
+        ui,
+        "The exe name from Task Manager → Details, e.g. FortniteClient-Win64-Shipping.exe",
+    );
     let mut remove = None;
     for (i, exe) in rule.exes.iter_mut().enumerate() {
         ui.horizontal(|ui| {
@@ -107,8 +151,11 @@ fn details(app: &mut SettingsApp, ui: &mut egui::Ui) {
     }
 
     ui.add_space(6.0);
-    ui.strong("Slot keys");
-    ui.weak("Press a key in the game → show this crosshair. \"Hidden\" hides it (e.g. pickaxe).");
+    ui.label(RichText::new("Slot keys").strong());
+    hint(
+        ui,
+        "Press a key in the game → show this crosshair. \"Hidden\" hides it (e.g. pickaxe).",
+    );
     let mut remove = None;
     egui::Grid::new("bindings")
         .num_columns(3)
@@ -147,7 +194,7 @@ fn details(app: &mut SettingsApp, ui: &mut egui::Ui) {
     ui.checkbox(&mut rule.track_mouse_wheel, "Mouse wheel changes slot");
     if rule.track_mouse_wheel {
         ui.colored_label(
-            ui.visuals().warn_fg_color,
+            color::ACCENT,
             "The wheel moves through the keys above in order (wheel down = next). \
              Rusticle can't see which weapon the game really selected, so this can \
              get out of sync, e.g. when a slot is empty. Press a slot key to resync.",

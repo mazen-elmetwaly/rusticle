@@ -37,7 +37,6 @@ const RED: Color32 = Color32::from_rgb(0xE8, 0x4A, 0x4A);
 
 pub fn show(app: &mut SettingsApp, ui: &mut egui::Ui) {
     finish_job(app);
-    ui.heading("Fullscreen");
     ui.label(
         "In Fortnite's Fullscreen mode the overlay works while Windows \
          fullscreen optimizations are on (the default). This reads only \
