@@ -1,4 +1,4 @@
-# Rusticle handoff (2026-12-18, updated after tagging v0.1.0)
+# Rusticle handoff (2026-12-18, updated after publishing v0.1.0)
 
 Paste this into a new chat to continue. Repo: `mazen-elmetwaly/rusticle`.
 Rules: `CLAUDE.md` + `PLAN.md` (PLAN.md is the source of truth; one phase at
@@ -7,22 +7,16 @@ each phase).
 
 ## Where the code is
 
-- **Branch:** `main-0jb8ge` on GitHub. Code head is `d8766d8`; the commit
-  after it (`85df1bc`) only adds this file (later updates of this file come
-  after that).
-- **Tag `v0.1.0`** = `85df1bc` (pushed from the user's PC: the cloud session
-  gets HTTP 403 when pushing tags, so tags must be pushed from the PC).
-- **Release:** the Release workflow succeeded
-  (https://github.com/mazen-elmetwaly/rusticle/actions/runs/50286717868) and
-  made a **draft** "Rusticle v0.1.0" with `rusticle-0.1.0-x64.msi`,
-  `rusticle-0.1.0-portable.zip`, `SHA256SUMS.txt`, `winget-manifests.zip`.
-  **The user said they will publish it themselves.** Don't publish it.
-- **User's PC:** `C:\Users\mazen\OneDrive\Desktop\rusticle`, local branch
-  `main` at `d8766d8` (ahead of `origin/main`), has the `v0.1.0` tag. Clean
-  working tree.
-- `origin/main` has none of this work yet (not merged).
-- Desktop shortcut `Rusticle.lnk` points at `target\release\rusticle.exe`
-  (current build). Rusticle is not running.
+- **`main` on GitHub** has all the work (v0.1.0 and later). Develop on a
+  branch and fast-forward `main` when the user says so.
+- **Tag `v0.1.0`** = `85df1bc` (in `main`'s history). Tags must be pushed
+  from the user's PC: the cloud session gets HTTP 403 for tags.
+- **Release v0.1.0 is published** (2026-12-18):
+  https://github.com/mazen-elmetwaly/rusticle/releases/tag/v0.1.0
+  (`rusticle-0.1.0-x64.msi`, `rusticle-0.1.0-portable.zip`,
+  `SHA256SUMS.txt`, `winget-manifests.zip`). Cloud sessions can't edit
+  releases (403); use `gh release ...` on the PC.
+- **User's PC:** `C:\Users\mazen\OneDrive\Desktop\rusticle`, branch `main`.
 
 ## Phase status (PLAN.md §9)
 
@@ -31,8 +25,8 @@ each phase).
 | 0–7 | Done and committed. Phase 7's Fortnite test matrix was never run by the user. |
 | 5b (added) | Simple one-screen settings page + logo. Done. |
 | 8 Game Bar widget | **Deferred** (user's choice). Unverified premise: no official source says pinned widgets show over *exclusive* fullscreen. Suggested 2-minute test with the built-in Performance widget is in PLAN.md. |
-| 9 Release | **Done and tested on the user's PC**, except MSIX (deferred with Phase 8), a settings screenshot and the comparison table in the README, and the winget submission (needs a real release first). |
-| 10 Linux | Not started. |
+| 9 Release | **Done.** v0.1.0 published; download, hashes, `winget validate`, MSI install/run/uninstall checked on the PC. README has the settings screenshot and a features comparison. Open: winget submission, MSIX (with Phase 8). |
+| 10 Linux | **Postponed** (user: only if the Windows version gets a real following). |
 
 ## What was done in the last sessions
 
@@ -82,22 +76,15 @@ over 10 s idle; portable zip runs.
 
 ## Open items / next steps
 
-1. **Release v0.1.0:** tagged and drafted. Waiting on the user to publish
-   the draft. After that: check the MSI downloads and installs (expect a
-   SmartScreen warning, the app isn't signed), submit winget
-   (`packaging/winget/README.md`, manifests in `winget-manifests.zip`), and
-   merge `main-0jb8ge` into `main` when the user wants.
-2. Look at the MSI's UI once by double-clicking `dist\rusticle-0.1.0-x64.msi`
-   (license page, "Start Rusticle now"); only silent install was tested.
-3. README: add a settings-window screenshot (debug build:
-   `$env:RUSTICLE_SHOT_DIR=<dir>; target\debug\rusticle.exe --settings`
-   writes BMPs of each page) and the comparison table vs other crosshair apps.
-4. User's original problem: their config still has weapon slots ON (slot
-   keys swap crosshairs in Fortnite); the new page's switch turns it off.
-5. Phase 7 Fortnite test matrix (DX11/DX12/Performance) still unrun.
-6. Optional: project skills (ask first): win32-overlay, input-hooks, and a
-   windows-release one (cargo-wix + WiX 3, rc.exe include gotcha).
-7. Later: Phase 8 (after the widget test), Phase 10 Linux.
+1. winget submission (see PLAN Phase 9).
+2. Look at the MSI's install screens once by double-clicking it (only silent
+   install was tested). SmartScreen will warn: the app isn't signed.
+3. Phase 7 Fortnite test matrix (DX11/DX12/Performance) still unrun; it
+   needs the user in the game.
+4. Phase 8 Game Bar widget: only after the 2-minute Performance-widget
+   test in PLAN.md shows pinned widgets over exclusive fullscreen.
+5. User's config: weapon slots are already off; `show_crosshair = false`
+   (crosshair switched off) and the aiming dot is on, both by the user.
 
 ## Tooling notes
 
