@@ -52,8 +52,12 @@ each phase).
   version bumped to 0.2.0. Push to `main` only when the user says.
 - **Release v0.2.0 is published** (tag `v0.2.0` = `b8d4cb4`, latest):
   https://github.com/mazen-elmetwaly/rusticle/releases/tag/v0.2.0. Checked on
-  the PC (hashes, `winget validate`, MSI install/run/uninstall). Open: winget
-  update PR for 0.2.0 (public, user's name: ask first).
+  the PC (hashes, `winget validate`, MSI install/run/uninstall). 0.2.0 (and 0.1.0) need
+  `VCRUNTIME140.dll`: winget's clean validation machine can't start them
+  (the 0.1.0 PR got Validation-Executable-Error). 0.2.1 links the C runtime
+  in (`.cargo/config.toml`, opt-level "z": 4.61 MB). In progress: release
+  0.2.1 (user OK'd), then switch winget PR 510557 to 0.2.1. The user must
+  sign the CLA themselves (comment `@microsoft-github-policy-service agree`).
 - **Tag `v0.1.0`** = `85df1bc`. Tags must be pushed from the user's PC
   (cloud sessions get 403 pushing tags).
 - **Release v0.1.0 is published:**

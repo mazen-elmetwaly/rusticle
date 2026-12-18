@@ -453,7 +453,8 @@ Plan: `docs/superpowers/plans/2026-12-18-volt-redesign.md`.
 - [x] Stage D: overlay review (no changes needed), measurements (exe 4.83 MB; 4.61 MB from 0.2.1 with the C runtime linked in, overlay 2.2 MB private with a glowing crosshair and 30 Saved, 0 ms idle CPU, startup 40–110 ms), README and docs
 - ✅ Old configs and share codes keep working; every preset renders at 1× and 2×; all four checks green on Windows
 - [x] **v0.2.0 published** (2026-12-18): https://github.com/mazen-elmetwaly/rusticle/releases/tag/v0.2.0. Checked on the PC: hashes match `SHA256SUMS.txt`, `winget validate` passes, the MSI installs without admin, runs 0.2.0 (2.1 MB private) and uninstalls cleanly (settings kept).
-- [ ] winget: submit 0.2.0 to `microsoft/winget-pkgs` (manifests in the release's `winget-manifests.zip`)
+- [ ] **v0.2.1**: same as 0.2.0 with the C runtime linked in (0.2.0 and 0.1.0 need the Visual C++ Redistributable, which winget's validation machines lack)
+- [ ] winget: switch the PR to 0.2.1 (manifests in the release's `winget-manifests.zip`); the user signs Microsoft's CLA on the PR
 
 ---
 
