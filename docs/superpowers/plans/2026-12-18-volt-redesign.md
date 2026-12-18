@@ -197,9 +197,9 @@ Old files removed at the end of Task 9: `settings/{simple,designer,profiles,gene
 
 **Files:** Modify `crates/app/src/config_file.rs` (`load_or_create` uses `Config::load_any`; when `migrated_from == Some(1)`: copy the file to `config.v1.bak.toml` (never overwrite an existing backup), then `save_atomic` the v2 config; new variant `Loaded::Migrated(Config)`), `crates/app/src/overlay/mod.rs` (image via `image_layer()`), `crates/app/src/overlay/tray.rs` (tray icon from `presets::by_id("cross_static")`).
 
-- [ ] **Step 1: Test** (app, Linux-runnable) `config_file::tests::v1_file_is_backed_up_then_upgraded` (temp dir: v1 file → after load, `config.v1.bak.toml` equals the old text, `config.toml` has `version = 2`); `…existing_backup_is_not_overwritten`.
-- [ ] **Step 2:** Review `overlay/*` against PLAN.md §3/§7 and `.claude/skills/{win32-overlay,input-hooks}`; fix only real findings, each in its own commit.
-- [ ] **Step 3:** Commit `app: migrate v1 config with backup; overlay reads image layers`.
+- [x] **Step 1: Test** (app, Linux-runnable) `config_file::tests::v1_file_is_backed_up_then_upgraded` (temp dir: v1 file → after load, `config.v1.bak.toml` equals the old text, `config.toml` has `version = 2`); `…existing_backup_is_not_overwritten`.
+- [x] **Step 2:** Review `overlay/*` against PLAN.md §3/§7 and `.claude/skills/{win32-overlay,input-hooks}`; fix only real findings, each in its own commit.
+- [x] **Step 3:** Commit `app: migrate v1 config with backup; overlay reads image layers`.
 
 ### Task 11: Measure, document, hand over
 
