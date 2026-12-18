@@ -50,9 +50,10 @@ each phase).
   the plan and the whole Volt redesign on top of `main`.
 - **`main` on GitHub** has the Volt redesign merged (user's OK) and the
   version bumped to 0.2.0. Push to `main` only when the user says.
-- **v0.2.0 release in progress:** tag `v0.2.0` from the PC → `release.yml`
-  drafts it → check the draft → publish only with the user's OK → winget
-  update PR (public, user's name: ask first).
+- **Release v0.2.0 is published** (tag `v0.2.0` = `b8d4cb4`, latest):
+  https://github.com/mazen-elmetwaly/rusticle/releases/tag/v0.2.0. Checked on
+  the PC (hashes, `winget validate`, MSI install/run/uninstall). Open: winget
+  update PR for 0.2.0 (public, user's name: ask first).
 - **Tag `v0.1.0`** = `85df1bc`. Tags must be pushed from the user's PC
   (cloud sessions get 403 pushing tags).
 - **Release v0.1.0 is published:**
