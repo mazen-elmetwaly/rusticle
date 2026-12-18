@@ -46,6 +46,15 @@ impl Picker {
         }
     }
 
+    /// Shows a whole profile (a Saved crosshair) on the target right away,
+    /// keeping the target's offset.
+    pub fn preview_profile(&self, config: &mut Config, profile: &Profile) {
+        let mut p = profile.clone();
+        p.offset = self.offset;
+        p.saved = false;
+        config.set_target_profile(self.target, p);
+    }
+
     /// Keeps the last preview.
     pub fn commit(self, _config: &mut Config) {}
 
@@ -83,6 +92,35 @@ mod tests {
 
     fn look(id: &'static str) -> Look {
         Look::of(id)
+    }
+
+    #[test]
+    fn preview_profile_shows_a_saved_crosshair_and_cancel_restores() {
+        let mut c = presets::default_config();
+        c.default_profile = "My Crosshair".into();
+        if let Some(p) = c.profiles.iter_mut().find(|p| p.name == "My Crosshair") {
+            p.offset = [5, -7];
+        }
+        let mut saved = look::build(&look("locked_chevron")).unwrap_or_else(|| panic!("builds"));
+        saved.name = "Locked Chevron".into();
+        saved.saved = true;
+        saved.offset = [0, 0];
+        c.profiles.push(saved.clone());
+        let before = c.clone();
+        let picker = Picker::start(&c, Target::Main);
+        picker.preview_profile(&mut c, &saved);
+        let shown = c
+            .target_profile(Target::Main)
+            .unwrap_or_else(|| panic!("main"));
+        assert_eq!(shown.layers, saved.layers);
+        assert_eq!(shown.offset, [5, -7], "keeps the target's offset");
+        assert!(!shown.saved, "the copy is not a Saved crosshair");
+        assert!(
+            c.profiles.iter().any(|p| p == &saved),
+            "the Saved one is untouched"
+        );
+        picker.cancel(&mut c);
+        assert_eq!(c, before);
     }
 
     #[test]

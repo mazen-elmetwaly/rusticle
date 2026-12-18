@@ -3,6 +3,7 @@
 //! profile (default profile, aim action, key bindings) valid.
 
 use crate::config::{AimActionKind, Config, HIDDEN_PROFILE, Profile};
+use crate::look::{self, Look};
 use crate::slots::Target;
 
 /// Longest profile name, in characters.
@@ -152,6 +153,26 @@ impl Config {
         copy.saved = true;
         copy.name = look_name.to_owned();
         self.add_profile(copy)
+    }
+
+    /// Adds `look` to Saved (named after its preset), unless an equal saved
+    /// crosshair is already there; returns its index. `None` for an unknown
+    /// preset.
+    pub fn save_look(&mut self, look: &Look) -> Option<usize> {
+        if let Some(i) = self.saved_look(look) {
+            return Some(i);
+        }
+        let mut p = look::build(look)?;
+        p.saved = true;
+        Some(self.add_profile(p))
+    }
+
+    /// The index of a saved crosshair that is exactly `look`, if any.
+    pub fn saved_look(&self, look: &Look) -> Option<usize> {
+        let built = look::build(look)?;
+        self.profiles
+            .iter()
+            .position(|p| p.saved && p.antialias == built.antialias && p.layers == built.layers)
     }
 
     /// The Saved crosshairs, in list order.
@@ -410,6 +431,57 @@ mod tests {
 
     fn fresh() -> Config {
         crate::presets::default_config()
+    }
+
+    #[test]
+    fn save_look_adds_the_shown_version_once() {
+        use crate::look::{Look, Size};
+        let mut c = fresh();
+        let look = Look {
+            color: Some(crate::config::Color::rgb(0xFF, 0x30, 0x30)),
+            size: Size::Big,
+            ..Look::of("locked_chevron")
+        };
+        assert_eq!(c.saved_look(&look), None);
+        let i = c.save_look(&look).unwrap_or_else(|| panic!("known preset"));
+        let p = &c.profiles[i];
+        assert!(p.saved);
+        assert_eq!(p.name, "Locked Chevron");
+        let built = crate::look::build(&look).unwrap_or_else(|| panic!("builds"));
+        assert_eq!(p.layers, built.layers);
+        assert_eq!(c.saved_look(&look), Some(i));
+        // Saving the same look again finds the first copy.
+        assert_eq!(c.save_look(&look), Some(i));
+        assert_eq!(c.saved().count(), 1);
+        // Another colour is another saved crosshair.
+        let other = Look {
+            color: None,
+            ..look
+        };
+        assert_eq!(c.saved_look(&other), None);
+        let j = c
+            .save_look(&other)
+            .unwrap_or_else(|| panic!("known preset"));
+        assert_eq!(c.profiles[j].name, "Locked Chevron (2)");
+        c.validate().unwrap_or_else(|e| panic!("{e}"));
+    }
+
+    #[test]
+    fn save_look_of_unknown_preset_does_nothing() {
+        let mut c = fresh();
+        let n = c.profiles.len();
+        assert_eq!(c.save_look(&crate::look::Look::of("no_such_preset")), None);
+        assert_eq!(c.profiles.len(), n);
+    }
+
+    #[test]
+    fn saved_look_ignores_profiles_that_are_not_saved() {
+        let mut c = fresh();
+        let look = crate::look::Look::of("dot_classic");
+        let mut p = crate::look::build(&look).unwrap_or_else(|| panic!("builds"));
+        p.name = "Not saved".into();
+        c.add_profile(p);
+        assert_eq!(c.saved_look(&look), None);
     }
 
     #[test]
