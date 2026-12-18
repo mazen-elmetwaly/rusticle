@@ -1,4 +1,4 @@
-# Rusticle handoff (2026-12-18)
+# Rusticle handoff (2026-12-18, updated after tagging v0.1.0)
 
 Paste this into a new chat to continue. Repo: `mazen-elmetwaly/rusticle`.
 Rules: `CLAUDE.md` + `PLAN.md` (PLAN.md is the source of truth; one phase at
@@ -7,12 +7,20 @@ each phase).
 
 ## Where the code is
 
-- **Branch:** `main-0jb8ge` on GitHub, head **`d8766d8`**. Everything below
-  is pushed there.
+- **Branch:** `main-0jb8ge` on GitHub. Code head is `d8766d8`; the commit
+  after it (`85df1bc`) only adds this file (later updates of this file come
+  after that).
+- **Tag `v0.1.0`** = `85df1bc` (pushed from the user's PC: the cloud session
+  gets HTTP 403 when pushing tags, so tags must be pushed from the PC).
+- **Release:** the Release workflow succeeded
+  (https://github.com/mazen-elmetwaly/rusticle/actions/runs/50286717868) and
+  made a **draft** "Rusticle v0.1.0" with `rusticle-0.1.0-x64.msi`,
+  `rusticle-0.1.0-portable.zip`, `SHA256SUMS.txt`, `winget-manifests.zip`.
+  **The user said they will publish it themselves.** Don't publish it.
 - **User's PC:** `C:\Users\mazen\OneDrive\Desktop\rusticle`, local branch
-  `main` at `d8766d8` (ahead of `origin/main`). Clean working tree.
-- `origin/main` is still at the Phase 0 era. Nothing has been merged into
-  `main`, tagged or released.
+  `main` at `d8766d8` (ahead of `origin/main`), has the `v0.1.0` tag. Clean
+  working tree.
+- `origin/main` has none of this work yet (not merged).
 - Desktop shortcut `Rusticle.lnk` points at `target\release\rusticle.exe`
   (current build). Rusticle is not running.
 
@@ -74,10 +82,11 @@ over 10 s idle; portable zip runs.
 
 ## Open items / next steps
 
-1. **Release v0.1.0** (waiting for the user's OK): merge `main-0jb8ge` into
-   `main` (release.yml must be on the tagged commit), push tag `v0.1.0`,
-   review and publish the draft release, then submit winget
-   (`packaging/winget/README.md`).
+1. **Release v0.1.0:** tagged and drafted. Waiting on the user to publish
+   the draft. After that: check the MSI downloads and installs (expect a
+   SmartScreen warning, the app isn't signed), submit winget
+   (`packaging/winget/README.md`, manifests in `winget-manifests.zip`), and
+   merge `main-0jb8ge` into `main` when the user wants.
 2. Look at the MSI's UI once by double-clicking `dist\rusticle-0.1.0-x64.msi`
    (license page, "Start Rusticle now"); only silent install was tested.
 3. README: add a settings-window screenshot (debug build:
@@ -93,6 +102,7 @@ over 10 s idle; portable zip runs.
 ## Tooling notes
 
 - Cloud sessions: the user's PC attaches as `device` (PowerShell 5.1).
+  Pushing tags from the cloud is refused (403); push them from the PC.
   Moving work between the cloud copy and the PC goes through git on the
   branch; show the commit id and file list before updating the PC's copy.
 - PowerShell 5.1: pass multi-line commit messages via a file
