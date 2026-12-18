@@ -128,9 +128,9 @@
 - `picker`: `pub struct Picker { original: Profile, target: slots::Target }` with `Picker::start(config: &Config, target: Target) -> Picker`, `preview(&self, config: &mut Config, look: &Look)`, `commit(self, config: &mut Config)`, `cancel(self, config: &mut Config)` (restores `original` and the target's pointer).
 - Preset recipe rules: ≥ 100 presets, each `Category` ≥ 10, ids `snake_case` unique, names unique, must include `locked_chevron` ("Locked Chevron": red `Arrows` + cyan `Chevrons`) and today's 12 looks under their old ids.
 
-- [ ] **Step 1: Tests (fail first)** — `presets::tests::{at_least_100, every_category_has_10, ids_and_names_unique, locked_chevron_exists, old_ids_still_exist, every_preset_renders_at_1_and_2, every_preset_fits_256px_at_1x, search_is_case_insensitive}`; `look::tests::{build_then_detect_round_trips_every_preset_and_size, color_none_keeps_multicolour, glow_toggle_off_clears_all_glow, sizes_never_reach_zero}`; `picker::tests::{preview_changes_active_profile, cancel_restores_exact_original, picker_close_restores (= cancel), commit_keeps_preview, slot_target_points_binding}`; `slots::tests` = today's `simple` slot tests, moved.
-- [ ] **Step 2:** Implement; regenerate `docs/presets/` with `cargo run -p rusticle-core --example preset_gallery -- docs/presets` (gallery shows one image per category grid).
-- [ ] **Step 3:** `cargo test -p rusticle-core` → PASS. Commit `core: 100+ layer presets, look rules, picker`.
+- [x] **Step 1: Tests (fail first)** — `presets::tests::{at_least_100, every_category_has_10, ids_and_names_unique, locked_chevron_exists, old_ids_still_exist, every_preset_renders_at_1_and_2, every_preset_fits_256px_at_1x, search_is_case_insensitive}`; `look::tests::{build_then_detect_round_trips_every_preset_and_size, color_none_keeps_multicolour, glow_toggle_off_clears_all_glow, sizes_never_reach_zero}`; `picker::tests::{preview_changes_active_profile, cancel_restores_exact_original, picker_close_restores (= cancel), commit_keeps_preview, slot_target_points_binding}`; `slots::tests` = today's `simple` slot tests, moved.
+- [x] **Step 2:** Implement; regenerate `docs/presets/` with `cargo run -p rusticle-core --example preset_gallery -- docs/presets` (gallery shows one image per category grid).
+- [x] **Step 3:** `cargo test -p rusticle-core` → PASS. Commit `core: 100+ layer presets, look rules, picker`.
 
 ### Task 6: Saved crosshairs
 
@@ -138,8 +138,8 @@
 
 **Interfaces:** `Config::save_current(&mut self, look_name: &str) -> usize` (adds a copy of the active profile with `saved = true`, unique name via `unique_profile_name`), `Config::saved(&self) -> impl Iterator<Item = &Profile>`, `Config::delete_saved(&mut self, index: usize) -> Result<(), EditError>` (uses today's `profile_uses`).
 
-- [ ] **Step 1: Tests** — `saving_twice_gets_unique_names`, `saved_lists_only_saved`, `delete_saved_in_use_is_refused` (error lists "Slot 1"), `active_profile_is_never_deleted`.
-- [ ] **Step 2:** Implement; tests PASS; commit `core: saved crosshairs`.
+- [x] **Step 1: Tests** — `saving_twice_gets_unique_names`, `saved_lists_only_saved`, `delete_saved_in_use_is_refused` (error lists "Slot 1"), `active_profile_is_never_deleted`.
+- [x] **Step 2:** Implement; tests PASS; commit `core: saved crosshairs`.
 
 **Stage B checkpoint:** four commands; gallery images reviewed by the user. **Stop for the user's OK.**
 

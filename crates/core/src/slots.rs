@@ -185,7 +185,7 @@ impl Config {
     }
 }
 
-fn is_fortnite(rule: &GameRule) -> bool {
+pub(crate) fn is_fortnite(rule: &GameRule) -> bool {
     rule.exes
         .iter()
         .any(|e| e.eq_ignore_ascii_case(presets::FORTNITE_EXE))

@@ -3,6 +3,7 @@
 //! profile (default profile, aim action, key bindings) valid.
 
 use crate::config::{AimActionKind, Config, HIDDEN_PROFILE, Profile};
+use crate::slots::Target;
 
 /// Longest profile name, in characters.
 pub const MAX_NAME_CHARS: usize = 64;
@@ -23,6 +24,10 @@ pub enum EditError {
     LastProfile,
     #[error("no such profile")]
     NoSuchProfile,
+    #[error("this crosshair is in use: {}", .0.join(", "))]
+    InUse(Vec<String>),
+    #[error("only Saved crosshairs can be deleted here")]
+    NotSaved,
 }
 
 impl Config {
@@ -130,6 +135,68 @@ impl Config {
             uses.push("aim action".to_owned());
         }
         for rule in &self.game_rules {
+            for b in rule.bindings.iter().filter(|b| b.profile == name) {
+                uses.push(format!("{}: key {}", rule.name, b.key));
+            }
+        }
+        uses
+    }
+
+    /// Adds a copy of the active crosshair to Saved, named `look_name` (or
+    /// `look_name (2)`, ...), and returns its index.
+    pub fn save_current(&mut self, look_name: &str) -> usize {
+        let mut copy = self
+            .profile(&self.default_profile)
+            .cloned()
+            .unwrap_or_default();
+        copy.saved = true;
+        copy.name = look_name.to_owned();
+        self.add_profile(copy)
+    }
+
+    /// The Saved crosshairs, in list order.
+    pub fn saved(&self) -> impl Iterator<Item = &Profile> {
+        self.profiles.iter().filter(|p| p.saved)
+    }
+
+    /// Deletes a Saved crosshair. Refused, changing nothing, while anything
+    /// uses it (the error lists what, in the app's words).
+    pub fn delete_saved(&mut self, index: usize) -> Result<(), EditError> {
+        let p = self.profiles.get(index).ok_or(EditError::NoSuchProfile)?;
+        if !p.saved {
+            return Err(EditError::NotSaved);
+        }
+        let uses = self.saved_uses(&p.name);
+        if !uses.is_empty() {
+            return Err(EditError::InUse(uses));
+        }
+        self.profiles.remove(index);
+        Ok(())
+    }
+
+    /// What uses the profile `name`, as the crosshair app names it: "Main
+    /// crosshair", "Slot 1", "Pickaxe", "Aiming dot", or "<game>: key <k>".
+    fn saved_uses(&self, name: &str) -> Vec<String> {
+        let mut uses: Vec<String> = Target::ALL
+            .into_iter()
+            .filter(|&t| self.target_ref(t) == Some(name))
+            .map(|t| match t {
+                Target::Main => "Main crosshair".to_owned(),
+                Target::Slot(n) => format!("Slot {n}"),
+                Target::Pickaxe => "Pickaxe".to_owned(),
+            })
+            .collect();
+        if self.aim_action.action == AimActionKind::Switch && self.aim_action.switch_to == name {
+            uses.push("Aiming dot".to_owned());
+        }
+        // The Fortnite rule's keys are already listed as slots above.
+        let first_fortnite = self.game_rules.iter().position(crate::slots::is_fortnite);
+        for (_, rule) in self
+            .game_rules
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| Some(*i) != first_fortnite)
+        {
             for b in rule.bindings.iter().filter(|b| b.profile == name) {
                 uses.push(format!("{}: key {}", rule.name, b.key));
             }
@@ -337,5 +404,86 @@ mod tests {
             ]
         );
         assert!(c.profile_uses("Square").is_empty());
+    }
+
+    // ---- Saved crosshairs ----
+
+    fn fresh() -> Config {
+        crate::presets::default_config()
+    }
+
+    #[test]
+    fn saving_twice_gets_unique_names() {
+        let mut c = fresh();
+        let a = c.save_current("Locked Chevron");
+        let b = c.save_current("Locked Chevron");
+        assert_eq!(c.profiles[a].name, "Locked Chevron");
+        assert_eq!(c.profiles[b].name, "Locked Chevron (2)");
+        assert!(c.profiles[a].saved && c.profiles[b].saved);
+        let active = c.profile(&c.default_profile).map(|p| p.layers.clone());
+        assert_eq!(Some(c.profiles[b].layers.clone()), active);
+        c.validate().unwrap_or_else(|e| panic!("{e}"));
+    }
+
+    #[test]
+    fn saved_lists_only_saved() {
+        let mut c = fresh();
+        assert_eq!(c.saved().count(), 0);
+        c.save_current("Mine");
+        let saved: Vec<_> = c.saved().map(|p| p.name.as_str()).collect();
+        assert_eq!(saved, ["Mine"]);
+    }
+
+    #[test]
+    fn delete_saved_in_use_is_refused() {
+        let mut c = fresh();
+        let i = c.save_current("Mine");
+        let p = c.profiles[i].clone();
+        c.set_target_profile(Target::Slot(1), p);
+        // set_target_profile stores a copy named "Slot 1"; point slot 1 at
+        // the Saved one itself, as a hand-edited config may do.
+        c.point_target(Target::Slot(1), "Mine".into());
+        c.aim_action.switch_to = "Mine".into();
+        let before = c.clone();
+        match c.delete_saved(i) {
+            Err(EditError::InUse(uses)) => {
+                assert!(uses.contains(&"Slot 1".to_owned()), "{uses:?}");
+                assert!(uses.contains(&"Aiming dot".to_owned()), "{uses:?}");
+            }
+            other => panic!("expected InUse, got {other:?}"),
+        }
+        assert_eq!(c, before, "nothing changed");
+        let msg = EditError::InUse(vec!["Slot 1".into(), "Pickaxe".into()]).to_string();
+        assert!(msg.contains("Slot 1, Pickaxe"), "{msg}");
+    }
+
+    #[test]
+    fn delete_saved_removes_an_unused_one() {
+        let mut c = fresh();
+        let i = c.save_current("Mine");
+        c.delete_saved(i).unwrap_or_else(|e| panic!("{e}"));
+        assert!(c.profile("Mine").is_none());
+        c.validate().unwrap_or_else(|e| panic!("{e}"));
+    }
+
+    #[test]
+    fn active_profile_is_never_deleted() {
+        let mut c = fresh();
+        let main = index(&c, "My Crosshair");
+        c.profiles[main].saved = true;
+        match c.delete_saved(main) {
+            Err(EditError::InUse(uses)) => assert_eq!(uses[0], "Main crosshair"),
+            other => panic!("expected InUse, got {other:?}"),
+        }
+        assert!(c.profile("My Crosshair").is_some());
+    }
+
+    #[test]
+    fn delete_saved_refuses_a_profile_that_is_not_saved() {
+        let mut c = fresh();
+        let aim = index(&c, crate::slots::AIM_PROFILE);
+        c.aim_action.switch_to = "My Crosshair".into();
+        assert_eq!(c.delete_saved(aim), Err(EditError::NotSaved));
+        assert_eq!(c.delete_saved(99), Err(EditError::NoSuchProfile));
     }
 }
