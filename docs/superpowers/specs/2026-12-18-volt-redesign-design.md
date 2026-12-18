@@ -104,8 +104,9 @@ hidden mistakes.
 
 - Top bar: logo, "RUSTICLE", Crosshair ON/OFF switch (lime when on).
 - Sidebar: **Crosshairs, Designer, Position & Size, Weapon slots, Keybinds,
-  Settings**. A small card at the bottom shows the detected game and
-  whether weapon crosshairs are on.
+  Settings**. A small card at the bottom shows which game rules are on
+  and whether weapon crosshairs are on (the settings window looks up no
+  processes, so it can't name the running game).
 - **Crosshairs page** (the start page): title + count, search box,
   category chips (**Saved**, All, Dot, Cross, Circle, T-Shape, Arrow, Glow),
   a scrolling grid of tiles. Each tile shows the crosshair, its name and a

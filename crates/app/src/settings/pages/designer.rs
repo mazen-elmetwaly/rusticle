@@ -170,20 +170,29 @@ fn layers(ui: &mut Ui, app: &mut SettingsApp) {
     let mut remove = None;
     let mut swap = None;
     let n = p.layers.len();
+    // The image layer (always first) has its own card, so numbering and
+    // "Move up" skip it.
+    let first = p
+        .layers
+        .iter()
+        .position(|l| !matches!(l.shape, Shape::Image { .. }))
+        .unwrap_or(n);
+    let mut number = 0;
     for (i, layer) in p.layers.iter_mut().enumerate() {
         if matches!(layer.shape, Shape::Image { .. }) {
             continue;
         }
+        number += 1;
         ui.push_id(i, |ui| {
             card(
                 ui,
-                &format!("Layer {} · {}", i + 1, shape_label(&layer.shape)),
+                &format!("Layer {number} · {}", shape_label(&layer.shape)),
                 |ui| {
                     layer_controls(ui, layer);
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
                         if ui
-                            .add_enabled(i > 0, egui::Button::new("Move up"))
+                            .add_enabled(i > first, egui::Button::new("Move up"))
                             .clicked()
                         {
                             swap = Some((i - 1, i));
@@ -246,6 +255,8 @@ fn image(ui: &mut Ui, app: &mut SettingsApp) {
     let image = p
         .image_layer()
         .map(|(path, scale)| (path.to_owned(), scale));
+    // A new image adds a layer; replacing one doesn't.
+    let room = image.is_some() || p.layers.len() < MAX_LAYERS;
     let mut choose = false;
     ui.horizontal(|ui| {
         let label = if picking {
@@ -253,7 +264,12 @@ fn image(ui: &mut Ui, app: &mut SettingsApp) {
         } else {
             "Choose PNG…"
         };
-        choose = ui.add_enabled(!picking, egui::Button::new(label)).clicked();
+        choose = ui
+            .add_enabled(!picking && room, egui::Button::new(label))
+            .on_disabled_hover_text(format!(
+                "A crosshair can have up to {MAX_LAYERS} layers. Remove one to add an image."
+            ))
+            .clicked();
         match &image {
             Some((path, _)) => {
                 ui.monospace(path);

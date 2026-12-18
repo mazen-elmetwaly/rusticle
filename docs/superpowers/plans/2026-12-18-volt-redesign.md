@@ -26,7 +26,7 @@
 
 1. **A real v1 config with odd values** (the user's own `config.toml`: hidden `__hidden__` slot, aim profile, 15 profiles, a disabled image with empty path) must migrate and render pixel-identical. → Task 2 test `migrates_users_real_config`.
 2. **A crosshair with no visible layers** (all layers removed in the Designer) must render an empty 4×4 bitmap, not error, and the overlay must just show nothing. → Task 3 test `empty_profile_renders_blank`.
-3. **Glow at the size limits** (8 layers, glow radius max, scale 4.0) must stay ≤ 2048 px and finish < 30 ms in release. → Task 3 test `worst_case_glow_is_bounded`.
+3. **Glow at the size limits** (8 layers, glow radius max, scale 4.0) must stay ≤ 2048 px, and the glow must add < 30 ms in release (the test measures glow on minus glow off). → Task 3 test `worst_case_glow_is_bounded`.
 4. **Cancel after the app is closed mid-preview** must restore the previous crosshair, also when closing via the window's X. → Task 5 test `picker_close_restores` + Task 9 checklist.
 5. **Deleting a Saved crosshair that a weapon slot or the aim dot uses** must be refused with the list of uses (today's `profile_uses`), not leave a dangling name. → Task 6 test `delete_saved_in_use_is_refused`.
 

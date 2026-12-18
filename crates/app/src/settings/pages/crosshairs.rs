@@ -149,6 +149,7 @@ pub fn show(ui: &mut Ui, app: &mut SettingsApp) {
     if let Some(action) = grid(ui, app, &items) {
         apply(app, action);
     }
+    confirm_remove(app, ui.ctx());
 }
 
 /// The presets matching the search and category, or the Saved crosshairs.
@@ -334,10 +335,51 @@ fn apply(app: &mut SettingsApp, action: Action) {
         }
         Action::Unsave(look) => {
             if let Some(i) = app.config.saved_look(&look) {
-                delete_saved(app, i);
+                ask_remove(app, i);
             }
         }
-        Action::DeleteSaved(i) => delete_saved(app, i),
+        Action::DeleteSaved(i) => ask_remove(app, i),
+    }
+}
+
+/// Removing a Saved crosshair can't be undone, so it asks first.
+fn ask_remove(app: &mut SettingsApp, index: usize) {
+    app.confirm_remove = app.config.profiles.get(index).map(|p| p.name.clone());
+}
+
+fn confirm_remove(app: &mut SettingsApp, ctx: &egui::Context) {
+    let Some(name) = app.confirm_remove.clone() else {
+        return;
+    };
+    let Some(index) = app.config.profiles.iter().position(|p| p.name == name) else {
+        app.confirm_remove = None;
+        return;
+    };
+    let mut decision = None;
+    let modal = egui::Modal::new(egui::Id::unique("confirm_remove")).show(ctx, |ui| {
+        ui.set_width(360.0);
+        ui.label(RichText::new(format!("Remove {name:?}?")).font(theme::heading(20.0)));
+        ui.label("It will be deleted from Saved. This can't be undone.");
+        ui.add_space(10.0);
+        ui.horizontal(|ui| {
+            if button::primary(ui, "Remove").clicked() {
+                decision = Some(true);
+            }
+            if button::secondary(ui, "Cancel").clicked() {
+                decision = Some(false);
+            }
+        });
+    });
+    if modal.should_close() && decision.is_none() {
+        decision = Some(false);
+    }
+    match decision {
+        Some(true) => {
+            app.confirm_remove = None;
+            delete_saved(app, index);
+        }
+        Some(false) => app.confirm_remove = None,
+        None => {}
     }
 }
 
@@ -348,7 +390,12 @@ fn delete_saved(app: &mut SettingsApp, index: usize) {
         .get(index)
         .map(|p| p.name.clone())
         .unwrap_or_default();
-    match app.config.delete_saved(index) {
+    // While a pick is open, the crosshair Cancel would put back is in use.
+    let result = match &app.pick {
+        Some(pick) => pick.picker.delete_saved(&mut app.config, index),
+        None => app.config.delete_saved(index),
+    };
+    match result {
         Ok(()) => {
             app.thumbs.evict_profiles();
             app.info(format!("Removed {name:?} from Saved."));

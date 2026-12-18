@@ -201,11 +201,7 @@ impl Config {
         let mut uses: Vec<String> = Target::ALL
             .into_iter()
             .filter(|&t| self.target_ref(t) == Some(name))
-            .map(|t| match t {
-                Target::Main => "Main crosshair".to_owned(),
-                Target::Slot(n) => format!("Slot {n}"),
-                Target::Pickaxe => "Pickaxe".to_owned(),
-            })
+            .map(Target::long_label)
             .collect();
         if self.aim_action.action == AimActionKind::Switch && self.aim_action.switch_to == name {
             uses.push("Aiming dot".to_owned());

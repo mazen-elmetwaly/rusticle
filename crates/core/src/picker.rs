@@ -2,7 +2,8 @@
 //! "Use this crosshair" keeps it, "Cancel" (or closing the window) puts back
 //! exactly what was there before.
 
-use crate::config::{Config, Profile};
+use crate::config::{Config, HIDDEN_PROFILE, Profile};
+use crate::edit::EditError;
 use crate::look::{self, Look};
 use crate::slots::Target;
 
@@ -55,12 +56,36 @@ impl Picker {
         config.set_target_profile(self.target, p);
     }
 
+    /// Deletes a Saved crosshair while this pick is open. Refused, like
+    /// `Config::delete_saved`, for the crosshair Cancel would put back.
+    pub fn delete_saved(&self, config: &mut Config, index: usize) -> Result<(), EditError> {
+        let name = config
+            .profiles
+            .get(index)
+            .ok_or(EditError::NoSuchProfile)?
+            .name
+            .as_str();
+        if self.pointer.as_deref() == Some(name) {
+            return Err(EditError::InUse(vec![self.target.long_label()]));
+        }
+        config.delete_saved(index)
+    }
+
     /// Keeps the last preview.
     pub fn commit(self, _config: &mut Config) {}
 
     /// Puts the target back exactly as it was when the pick started.
+    /// If what it pointed at is gone, the preview stays, so the config
+    /// never points at a missing profile.
     pub fn cancel(self, config: &mut Config) {
         let name = self.target.own_name();
+        if let Some(p) = self.pointer.as_deref()
+            && p != HIDDEN_PROFILE
+            && p != name
+            && config.profile(p).is_none()
+        {
+            return;
+        }
         let index = config.profiles.iter().position(|p| p.name == name);
         match (self.own, index) {
             (Some(own), Some(i)) => config.profiles[i] = own,
@@ -87,6 +112,7 @@ impl Picker {
 mod tests {
     use super::*;
     use crate::config::{Color, HIDDEN_PROFILE};
+    use crate::edit::EditError;
     use crate::look::{self, Look};
     use crate::presets;
 
@@ -216,5 +242,62 @@ mod tests {
         assert_eq!(b.profile, "Slot 3");
         assert_ne!(b.profile, HIDDEN_PROFILE);
         c.validate().unwrap_or_else(|e| panic!("{e}"));
+    }
+
+    fn migrated_main() -> (Config, usize) {
+        let mut c = presets::default_config();
+        let mut mine = look::build(&look("locked_chevron")).unwrap_or_else(|| panic!("builds"));
+        mine.name = "Mine".into();
+        mine.saved = true;
+        c.profiles.push(mine);
+        c.default_profile = "Mine".into();
+        let i = c.profiles.len() - 1;
+        (c, i)
+    }
+
+    #[test]
+    fn deleting_the_crosshair_a_pick_puts_back_is_refused() {
+        let (mut c, mine) = migrated_main();
+        let picker = Picker::start(&c, Target::Main);
+        picker.preview(&mut c, &look("dot_classic"));
+        let before = c.clone();
+        let err = picker.delete_saved(&mut c, mine);
+        assert!(
+            matches!(&err, Err(EditError::InUse(u)) if u == &["Main crosshair".to_owned()]),
+            "{err:?}"
+        );
+        assert_eq!(c, before, "nothing changed");
+        picker.cancel(&mut c);
+        c.validate().unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(c.default_profile, "Mine");
+    }
+
+    #[test]
+    fn deleting_an_unrelated_saved_crosshair_during_a_pick_works() {
+        let (mut c, _) = migrated_main();
+        let mut other = look::build(&look("dot_big")).unwrap_or_else(|| panic!("builds"));
+        other.name = "Other".into();
+        other.saved = true;
+        c.profiles.push(other);
+        let picker = Picker::start(&c, Target::Main);
+        picker.preview(&mut c, &look("dot_classic"));
+        let i = c.profiles.len() - 1;
+        assert_eq!(picker.delete_saved(&mut c, i), Ok(()));
+        assert!(c.profile("Other").is_none());
+        picker.cancel(&mut c);
+        c.validate().unwrap_or_else(|e| panic!("{e}"));
+    }
+
+    #[test]
+    fn cancel_keeps_the_preview_if_what_it_would_put_back_is_gone() {
+        let (mut c, mine) = migrated_main();
+        let picker = Picker::start(&c, Target::Main);
+        picker.preview(&mut c, &look("dot_classic"));
+        // Bypasses the guard, as a safety net for any other path.
+        c.profiles.remove(mine);
+        let shown = c.target_profile(Target::Main).cloned();
+        picker.cancel(&mut c);
+        c.validate().unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(c.target_profile(Target::Main).cloned(), shown);
     }
 }

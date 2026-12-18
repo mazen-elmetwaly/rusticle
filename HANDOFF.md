@@ -16,12 +16,16 @@ each phase).
      private, 0 ms idle CPU, startup 40–110 ms. Script used:
      `%TEMP%\rusticle-measure.ps1` on the PC (temp `APPDATA`, config from
      `cargo run -p rusticle-core --example measure_config`).
-  2. Replace `docs/settings.png` with a Volt screenshot (debug build,
-     `RUSTICLE_SHOT_DIR=<dir> RUSTICLE_SHOT_PICK=locked_chevron`, then
-     `tools/shot_to_png.py`; the old PNG still shows the v0.1.0 page).
-  3. One reviewer on the whole branch (the user chose "Native" execution:
-     Claude builds, one review at the end), then finishing-a-development-branch.
-     Fast-forward `main` only when the user says so.
+  2. Done: `docs/settings.png` is a Volt screenshot (debug build,
+     `RUSTICLE_SHOT_DIR=<dir> RUSTICLE_SHOT_PICK=locked_chevron`).
+  3. Done: one reviewer on the whole branch ("with fixes"). Fixed: deleting
+     the Saved crosshair a pick would put back is refused
+     (`Picker::delete_saved`), and Cancel keeps the preview if that crosshair
+     is gone; removing a Saved crosshair asks first; the PNG button respects
+     the layer limit; layer numbering skips the image; the tray's fullscreen
+     notice names the Volt path. Left: user's Stage D OK, then
+     finishing-a-development-branch. Fast-forward `main` only when the user
+     says so.
 - **Rulings made while building (tell the user if asked):** Lilita One is
   embedded unmodified (OFL reserves the name for unmodified copies) instead
   of the planned subset; the app crate is size-optimised to keep the exe at
@@ -36,7 +40,9 @@ each phase).
 - **Deferred minors:** the overlay re-renders every profile on each save
   (fine for tens of profiles, could cache unchanged ones); tile hover lift
   is clipped by 3 px on the grid's first row; thumbnails leave image layers
-  out.
+  out; Position & Size moves only the main crosshair (slot and aim-dot
+  copies keep the offset they had when picked; the reviewer suggests
+  applying it to all of them or adding a hint).
 - **Mockups:** https://claude.ai/artifact/A2PxneXNdNfq1msVDrumfU (board
   "B · Volt", font option 3).
 

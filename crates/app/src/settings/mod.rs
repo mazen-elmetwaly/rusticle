@@ -201,6 +201,8 @@ pub struct SettingsApp {
     checker: checker::State,
     /// The open crosshair pick (Crosshairs page side panel).
     pick: Option<pages::crosshairs::Pick>,
+    /// A Saved crosshair waiting for "Remove?" to be confirmed, by name.
+    confirm_remove: Option<String>,
     search: String,
     category: Option<rusticle_core::presets::Category>,
     /// The "Saved" chip is selected.
@@ -246,6 +248,7 @@ impl SettingsApp {
             designer: pages::designer::State::default(),
             checker: checker::State::default(),
             pick: None,
+            confirm_remove: None,
             search: String::new(),
             category: None,
             show_saved: false,

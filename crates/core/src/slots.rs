@@ -58,6 +58,15 @@ impl Target {
             Self::Pickaxe => "Pickaxe".into(),
         }
     }
+
+    /// How messages name this target: "Main crosshair", "Slot 1", "Pickaxe".
+    pub fn long_label(self) -> String {
+        match self {
+            Self::Main => "Main crosshair".into(),
+            Self::Slot(n) => format!("Slot {n}"),
+            Self::Pickaxe => "Pickaxe".into(),
+        }
+    }
 }
 
 impl Config {
