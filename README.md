@@ -131,9 +131,9 @@ release build; settings window closed.
 
 | | Target | Measured |
 |---|---|---|
-| Memory (private working set) | < 10 MB | 2.7 MB with a glowing crosshair and 30 Saved ones |
+| Memory (private working set) | < 10 MB | 2.2 MB with a glowing crosshair and 30 Saved ones |
 | CPU while idle | ~0 % | 0 ms of CPU over 10 s |
-| Startup to crosshair visible | < 200 ms | 45–120 ms |
+| Startup to crosshair visible | < 200 ms | 40–110 ms |
 | `rusticle.exe` size | < 5 MB | 4.83 MB (most of it is the settings window) |
 
 Why it's light: the crosshair is drawn once into a small bitmap and shown with

@@ -12,9 +12,8 @@ each phase).
   PLAN.md Phase 11). The user OK'd Stages A, B and C after trying them on
   their PC; Stage D (docs, measurements) is waiting for their OK.
 - **Still to do before merging:**
-  1. Re-measure the overlay with the final build (opt-level "s" for the app
-     crate, commit `9fe0ac1`): the 2.7 MB / 0 ms / 45–120 ms numbers in
-     README were taken just before that change. Script used:
+  1. Done: overlay re-measured with the final build (`9fe0ac1`): 2.2 MB
+     private, 0 ms idle CPU, startup 40–110 ms. Script used:
      `%TEMP%\rusticle-measure.ps1` on the PC (temp `APPDATA`, config from
      `cargo run -p rusticle-core --example measure_config`).
   2. Replace `docs/settings.png` with a Volt screenshot (debug build,

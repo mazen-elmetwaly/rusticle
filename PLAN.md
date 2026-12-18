@@ -450,7 +450,7 @@ Plan: `docs/superpowers/plans/2026-12-18-volt-redesign.md`.
 - [x] Stage A: layer model, config v2 with v1 migration and backup, renderer for the new shapes and glow, `RUS2-` share codes (old crosshairs proven pixel-identical against the frozen v1 renderer)
 - [x] Stage B: 103 presets in six categories (incl. "Locked Chevron"), look rules (colour, S/M/L, glow, outline), picker with Cancel, Saved crosshairs
 - [x] Stage C: Volt theme, Lilita One, motion helpers (respect "Animation effects"), widgets, shell and the six pages
-- [x] Stage D: overlay review (no changes needed), measurements (exe 4.83 MB, overlay 2.7 MB private with a glowing crosshair and 30 Saved, 0 ms idle CPU, startup 45–120 ms), README and docs
+- [x] Stage D: overlay review (no changes needed), measurements (exe 4.83 MB, overlay 2.2 MB private with a glowing crosshair and 30 Saved, 0 ms idle CPU, startup 40–110 ms), README and docs
 - ✅ Old configs and share codes keep working; every preset renders at 1× and 2×; all four checks green on Windows
 
 ---
