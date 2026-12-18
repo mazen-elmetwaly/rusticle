@@ -99,9 +99,10 @@ pub fn tile(
         Color32::from_white_alpha(6),
     );
     if let Some(tex) = thumb {
-        // Thumbs are rendered at 2×; shrink big ones to fit the art square.
+        // Thumbs are rendered at 2×: grow small crosshairs (up to 3×) and
+        // shrink big ones so each fills most of the art square.
         let natural = tex.resolution_vec2() / 2.0;
-        let fit = (ART / natural.x.max(natural.y)).min(1.0);
+        let fit = (ART * 0.8 / natural.x.max(natural.y)).min(3.0);
         let zoom = 1.0 + 0.1 * h;
         let art = Rect::from_center_size(art_area.center(), natural * fit * zoom);
         let uv = Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));

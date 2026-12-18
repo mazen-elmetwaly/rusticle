@@ -474,19 +474,20 @@ fn new_shapes() -> [Shape; 7] {
 
 /// Size controls for the layer's shape, then its look.
 fn layer_controls(ui: &mut Ui, l: &mut Layer) {
+    ui.spacing_mut().slider_width = 130.0;
     match &mut l.shape {
         Shape::Cross(c) => {
             ui.add(Slider::new(&mut c.length, 0..=MAX_SIZE).text("Arm length"));
             ui.add(Slider::new(&mut c.thickness, 1..=MAX_THICKNESS).text("Thickness"));
             ui.add(Slider::new(&mut c.gap, 0..=MAX_SIZE).text("Gap"));
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label("Arms:");
                 ui.checkbox(&mut c.arms.top, "Top");
                 ui.checkbox(&mut c.arms.bottom, "Bottom");
                 ui.checkbox(&mut c.arms.left, "Left");
                 ui.checkbox(&mut c.arms.right, "Right");
             });
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label("Arm ends:");
                 ui.selectable_value(&mut c.tip, Tip::Flat, "Flat");
                 ui.selectable_value(&mut c.tip, Tip::ArrowIn, "Point in");
@@ -563,7 +564,7 @@ fn style(
     outline: &mut Outline,
     glow: &mut Glow,
 ) {
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.label("Colour");
         color_button(ui, color);
         ui.add(
@@ -578,14 +579,14 @@ fn style(
                 }),
         );
     });
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.checkbox(&mut outline.enabled, "Outline");
         ui.add_enabled_ui(outline.enabled, |ui| {
             ui.add(Slider::new(&mut outline.thickness, 0..=MAX_OUTLINE).text("px"));
             color_button(ui, &mut outline.color);
         });
     });
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.checkbox(&mut glow.enabled, "Glow");
         ui.add_enabled_ui(glow.enabled, |ui| {
             ui.add(Slider::new(&mut glow.radius, 0..=MAX_GLOW_RADIUS).text("Radius"));

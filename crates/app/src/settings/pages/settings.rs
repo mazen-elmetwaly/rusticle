@@ -16,9 +16,17 @@ pub fn show(ui: &mut Ui, app: &mut SettingsApp) {
         .show(ui, |ui| {
             card(ui, "General", |ui| general(ui, app));
             card(ui, "Games", |ui| {
-                ui.columns(2, |cols| {
-                    list(app, &mut cols[0]);
-                    details(app, &mut cols[1]);
+                ui.horizontal_top(|ui| {
+                    ui.allocate_ui_with_layout(
+                        egui::vec2(200.0, 0.0),
+                        egui::Layout::top_down(egui::Align::Min),
+                        |ui| {
+                            ui.set_width(200.0);
+                            list(app, ui);
+                        },
+                    );
+                    ui.add_space(16.0);
+                    ui.vertical(|ui| details(app, ui));
                 });
             });
             card(ui, "Fullscreen", |ui| super::super::checker::show(app, ui));
@@ -84,8 +92,10 @@ fn list(app: &mut SettingsApp, ui: &mut egui::Ui) {
     ui.separator();
     for (i, rule) in app.config.game_rules.iter().enumerate() {
         let mut label = egui::RichText::new(&rule.name);
-        if !rule.enabled {
-            label = label.weak();
+        if app.rule == i {
+            label = label.color(color::ON_ACCENT);
+        } else if !rule.enabled {
+            label = label.color(color::MUTED);
         }
         if ui.selectable_label(app.rule == i, label).clicked() {
             app.rule = i;
@@ -136,7 +146,7 @@ fn details(app: &mut SettingsApp, ui: &mut egui::Ui) {
             ui.add(
                 egui::TextEdit::singleline(exe)
                     .hint_text("game.exe")
-                    .desired_width(320.0),
+                    .desired_width(260.0),
             );
             if ui.small_button("Remove").clicked() {
                 remove = Some(i);
