@@ -12,15 +12,14 @@ mod designer;
 mod games;
 mod general;
 mod keybind;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the Volt widgets use it from Task 8")
-)]
 mod motion;
 mod preview;
 mod profiles;
 mod simple;
 mod theme;
+#[expect(dead_code, reason = "the Volt pages use it in Task 9")]
+mod thumbs;
+mod widgets;
 
 use std::path::PathBuf;
 use std::sync::mpsc;
@@ -33,6 +32,7 @@ use rusticle_core::{presets, render};
 
 use crate::config_file::{self, Loaded};
 use crate::overlay::{self, monitor::MonitorEntry};
+use theme::color;
 
 /// Window title; also used to find and focus an already-open settings window.
 pub const TITLE: &str = "Rusticle Settings";
@@ -88,6 +88,11 @@ pub fn run() -> anyhow::Result<()> {
     .context("could not open the settings window")
 }
 
+/// Whether this is a debug screenshot run (`RUSTICLE_SHOT_DIR`).
+fn shot_run() -> bool {
+    cfg!(debug_assertions) && std::env::var_os("RUSTICLE_SHOT_DIR").is_some()
+}
+
 fn window_icon() -> Option<egui::IconData> {
     match render::decode_png(crate::logo::PNG) {
         Ok(img) => {
@@ -108,36 +113,62 @@ fn window_icon() -> Option<egui::IconData> {
     })
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Tab {
-    /// The one-screen page everyone starts on.
-    Simple,
+/// The pages in the sidebar, top to bottom.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum Page {
+    /// The start page: the crosshair library.
+    Crosshairs,
     Designer,
-    Profiles,
-    Games,
-    General,
+    Position,
+    WeaponSlots,
+    Keybinds,
+    Settings,
 }
 
-impl Tab {
-    /// The tabs behind "More settings".
-    const ADVANCED: [Self; 4] = [Self::Designer, Self::Profiles, Self::Games, Self::General];
-    /// Every page, in screenshot order.
-    #[cfg(debug_assertions)]
-    const ALL: [Self; 5] = [
-        Self::Simple,
+impl Page {
+    /// Every page, in sidebar (and screenshot) order.
+    pub(crate) const ALL: [Self; 6] = [
+        Self::Crosshairs,
         Self::Designer,
-        Self::Profiles,
-        Self::Games,
-        Self::General,
+        Self::Position,
+        Self::WeaponSlots,
+        Self::Keybinds,
+        Self::Settings,
     ];
 
-    fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::Simple => "Simple",
+            Self::Crosshairs => "Crosshairs",
             Self::Designer => "Designer",
-            Self::Profiles => "Profiles",
-            Self::Games => "Games",
-            Self::General => "General",
+            Self::Position => "Position & Size",
+            Self::WeaponSlots => "Weapon slots",
+            Self::Keybinds => "Keybinds",
+            Self::Settings => "Settings",
+        }
+    }
+
+    /// File-name-safe name, for debug screenshots.
+    #[cfg(debug_assertions)]
+    pub(crate) fn file_stem(self) -> &'static str {
+        match self {
+            Self::Crosshairs => "Crosshairs",
+            Self::Designer => "Designer",
+            Self::Position => "Position",
+            Self::WeaponSlots => "WeaponSlots",
+            Self::Keybinds => "Keybinds",
+            Self::Settings => "Settings",
+        }
+    }
+
+    fn icon(self) -> widgets::sidebar::Icon {
+        use widgets::icons;
+        match self {
+            Self::Crosshairs => icons::crosshair,
+            Self::Designer => icons::designer,
+            Self::Position => icons::move_,
+            Self::WeaponSlots => icons::slots,
+            Self::Keybinds => icons::keyboard,
+            Self::Settings => icons::gear,
         }
     }
 }
@@ -161,7 +192,12 @@ pub struct SettingsApp {
     saved: Config,
     data_dir: PathBuf,
     monitors: Vec<MonitorEntry>,
-    tab: Tab,
+    page: Page,
+    /// When the current page was opened (egui time), for the cross-fade.
+    page_opened: f64,
+    motion: motion::Motion,
+    #[expect(dead_code, reason = "the Volt pages use it in Task 9")]
+    thumbs: thumbs::Thumbs,
     /// Profile shown in the designer and highlighted in the profile list.
     selected: usize,
     /// Game rule shown in the Games tab.
@@ -200,7 +236,13 @@ impl SettingsApp {
             previews: preview::Previews::new(data_dir.clone()),
             data_dir,
             monitors,
-            tab: Tab::Simple,
+            page: Page::Crosshairs,
+            page_opened: 0.0,
+            motion: motion::Motion {
+                // Debug screenshot runs skip animations so every shot is final.
+                enabled: overlay::sysparams::animations_enabled() && !shot_run(),
+            },
+            thumbs: thumbs::Thumbs::default(),
             selected: 0,
             rule: 0,
             capture: keybind::Capture::default(),
@@ -345,7 +387,7 @@ impl SettingsApp {
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 // Files are for "More settings"; the simple page stays simple.
-                if self.tab != Tab::Simple
+                if self.page != Page::Crosshairs
                     && ui.button("Open config folder").clicked()
                     && let Err(e) = std::process::Command::new("explorer.exe")
                         .arg(&self.data_dir)
@@ -358,12 +400,111 @@ impl SettingsApp {
     }
 }
 
+impl SettingsApp {
+    /// Switches page and starts the cross-fade.
+    fn open_page(&mut self, ctx: &egui::Context, page: Page) {
+        if self.page != page {
+            self.page = page;
+            self.page_opened = ctx.input(|i| i.time);
+        }
+    }
+
+    /// Logo, name and the Crosshair ON/OFF switch.
+    fn top_bar(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal_centered(|ui| {
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(26.0, 26.0), egui::Sense::hover());
+            widgets::icons::crosshair(ui.painter(), rect, color::ACCENT);
+            ui.add_space(4.0);
+            ui.label(
+                egui::RichText::new("RUSTICLE")
+                    .font(theme::heading(22.0))
+                    .color(color::TEXT),
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let (text, c) = if self.config.show_crosshair {
+                    ("ON", color::ACCENT)
+                } else {
+                    ("OFF", color::MUTED)
+                };
+                ui.add_sized(
+                    egui::vec2(34.0, 20.0),
+                    egui::Label::new(
+                        egui::RichText::new(text)
+                            .font(theme::heading(16.0))
+                            .color(c),
+                    ),
+                );
+                widgets::switch(
+                    ui,
+                    self.motion,
+                    &mut self.config.show_crosshair,
+                    egui::Id::unique("crosshair_switch"),
+                )
+                .on_hover_text("Show or hide the crosshair on your screen.");
+                ui.label(egui::RichText::new("Crosshair").color(color::MUTED));
+            });
+        });
+    }
+
+    /// Page links and the status card.
+    fn sidebar(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        ui.spacing_mut().item_spacing.y = 4.0;
+        for page in Page::ALL {
+            let selected = self.page == page;
+            if widgets::sidebar::nav_item(ui, self.motion, page.icon(), page.label(), selected)
+                .clicked()
+            {
+                self.open_page(&ctx, page);
+            }
+        }
+        ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
+            let games: Vec<&str> = self
+                .config
+                .game_rules
+                .iter()
+                .filter(|r| r.enabled)
+                .map(|r| r.name.as_str())
+                .collect();
+            let line = if games.is_empty() {
+                "No game rules on".to_owned()
+            } else {
+                format!("Rules on: {}", games.join(", "))
+            };
+            widgets::sidebar::status_card(ui, &line, self.config.slots_enabled());
+        });
+    }
+
+    /// The current page. Until Task 9 these are the old pages in the new frame.
+    fn page_body(&mut self, ui: &mut egui::Ui) {
+        match self.page {
+            Page::Crosshairs => simple::show(self, ui),
+            Page::WeaponSlots => {
+                ui.label(egui::RichText::new("Weapon slots").font(theme::heading(28.0)));
+                ui.add_space(8.0);
+                simple::footer(self, ui);
+            }
+            Page::Designer => {
+                egui::ScrollArea::vertical()
+                    .id_salt("designer_page")
+                    .show(ui, |ui| {
+                        designer::show(self, ui);
+                        ui.separator();
+                        profiles::show(self, ui);
+                    });
+            }
+            Page::Position | Page::Settings => general::show(self, ui),
+            Page::Keybinds => games::show(self, ui),
+        }
+    }
+}
+
 impl eframe::App for SettingsApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         #[cfg(debug_assertions)]
-        if let Some(tab) = self.shots.step(&ctx) {
-            self.tab = tab;
+        if let Some(page) = self.shots.step(&ctx) {
+            self.open_page(&ctx, page);
         }
         #[cfg(debug_assertions)]
         if self.shots.take_check() {
@@ -382,56 +523,35 @@ impl eframe::App for SettingsApp {
         self.finish_picker();
         self.clamp_selection();
 
-        if self.tab == Tab::Simple {
-            egui::Panel::top("simple_header")
-                .frame(simple::header_frame())
-                .show_separator_line(false)
-                .show(ui, |ui| simple::header(self, ui));
-            egui::Panel::bottom("status").show(ui, |ui| {
-                ui.add_space(2.0);
-                self.status_bar(ui);
+        let bar = |margin: egui::Margin| egui::Frame::NONE.fill(color::PANEL).inner_margin(margin);
+        egui::Panel::top("volt_top")
+            .exact_size(56.0)
+            .resizable(false)
+            .show_separator_line(false)
+            .frame(bar(egui::Margin::symmetric(20, 0)))
+            .show(ui, |ui| self.top_bar(ui));
+        egui::Panel::left("volt_sidebar")
+            .exact_size(220.0)
+            .resizable(false)
+            .show_separator_line(false)
+            .frame(bar(egui::Margin::symmetric(12, 16)))
+            .show(ui, |ui| self.sidebar(ui));
+        egui::Panel::bottom("volt_status")
+            .resizable(false)
+            .show_separator_line(false)
+            .frame(bar(egui::Margin::symmetric(28, 8)))
+            .show(ui, |ui| self.status_bar(ui));
+        let fade = self.motion.progress(&ctx, self.page_opened, 0.15);
+        egui::CentralPanel::default()
+            .frame(
+                egui::Frame::NONE
+                    .fill(color::BG)
+                    .inner_margin(egui::Margin::symmetric(28, 20)),
+            )
+            .show(ui, |ui| {
+                ui.set_opacity(fade);
+                self.page_body(ui);
             });
-            egui::Panel::bottom("simple_footer")
-                .frame(simple::footer_frame())
-                .show_separator_line(false)
-                .show(ui, |ui| simple::footer(self, ui));
-            egui::CentralPanel::default()
-                .frame(simple::body_frame())
-                .show(ui, |ui| simple::show(self, ui));
-        } else {
-            egui::Panel::top("tabs").show(ui, |ui| {
-                ui.add_space(4.0);
-                ui.horizontal(|ui| {
-                    if ui
-                        .button(egui::RichText::new("Back").heading())
-                        .on_hover_text("Back to the simple page")
-                        .clicked()
-                    {
-                        self.tab = Tab::Simple;
-                    }
-                    ui.separator();
-                    for tab in Tab::ADVANCED {
-                        ui.selectable_value(
-                            &mut self.tab,
-                            tab,
-                            egui::RichText::new(tab.label()).heading(),
-                        );
-                    }
-                });
-                ui.add_space(2.0);
-            });
-            egui::Panel::bottom("status").show(ui, |ui| {
-                ui.add_space(2.0);
-                self.status_bar(ui);
-            });
-            egui::CentralPanel::default().show(ui, |ui| match self.tab {
-                Tab::Simple => {}
-                Tab::Designer => designer::show(self, ui),
-                Tab::Profiles => profiles::show(self, ui),
-                Tab::Games => games::show(self, ui),
-                Tab::General => general::show(self, ui),
-            });
-        }
 
         self.clamp_selection();
         if ctx.input(|i| i.viewport().close_requested()) {

@@ -1,5 +1,5 @@
 //! Debug builds only: `RUSTICLE_SHOT_DIR=<folder> rusticle --settings` shows
-//! each tab, saves egui's own rendering of it as `<Tab>.bmp`, then closes.
+//! each page, saves egui's own rendering of it as `<Page>.bmp`, then closes.
 //! Used to check the UI layout without a visible desktop. This reads back
 //! the settings window's own frames only; it never captures the screen.
 
@@ -8,10 +8,10 @@ use std::sync::Arc;
 
 use eframe::egui::{self, ColorImage};
 
-use super::Tab;
+use super::Page;
 
-/// Frames to stay on each tab before the screenshot (lets layout settle).
-const FRAMES_PER_TAB: usize = 3;
+/// Frames to stay on each page before the screenshot (lets layout settle).
+const FRAMES_PER_PAGE: usize = 3;
 
 pub struct Shots {
     dir: Option<PathBuf>,
@@ -45,29 +45,29 @@ impl Shots {
         self.edit.take()
     }
 
-    /// Returns the tab to show this frame, if a shot run is active.
-    pub fn step(&mut self, ctx: &egui::Context) -> Option<Tab> {
+    /// Returns the page to show this frame, if a shot run is active.
+    pub fn step(&mut self, ctx: &egui::Context) -> Option<Page> {
         let dir = self.dir.as_ref()?;
         let frame = self.frame;
         self.frame += 1;
         ctx.request_repaint();
-        let index = frame / FRAMES_PER_TAB;
-        let Some(&tab) = Tab::ALL.get(index) else {
-            if frame > Tab::ALL.len() * FRAMES_PER_TAB + 10 {
+        let index = frame / FRAMES_PER_PAGE;
+        let Some(&page) = Page::ALL.get(index) else {
+            if frame > Page::ALL.len() * FRAMES_PER_PAGE + 10 {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
             return None;
         };
         // The image arrives from the *next* frame, so ask one frame early.
-        if frame % FRAMES_PER_TAB == FRAMES_PER_TAB - 2 {
-            let path = dir.join(format!("{}.bmp", tab.label()));
+        if frame % FRAMES_PER_PAGE == FRAMES_PER_PAGE - 2 {
+            let path = dir.join(format!("{}.bmp", page.file_stem()));
             ctx.request_screenshot(move |image| {
                 if let Err(e) = write_bmp(&path, &image) {
                     log::warn!("screenshot {} failed: {e}", path.display());
                 }
             });
         }
-        Some(tab)
+        Some(page)
     }
 }
 

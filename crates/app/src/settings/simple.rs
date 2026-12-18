@@ -14,8 +14,8 @@ use rusticle_core::presets;
 use rusticle_core::slots::Target;
 
 use super::preview;
-use super::theme::{self, GO, INK, LINE, LOBBY, LOBBY_HI, MIST, NIGHT, ON_SUN, SUN};
-use super::{SettingsApp, Tab};
+use super::theme::{self, GO, INK, LINE, LOBBY, LOBBY_HI, MIST, ON_SUN, SUN};
+use super::{Page, SettingsApp};
 
 /// What the simple page remembers while it is open.
 #[derive(Default)]
@@ -25,7 +25,6 @@ pub struct State {
     /// The look last picked per target. Some looks draw the same pixels, so
     /// this keeps the highlight on the tile the user actually clicked.
     hints: HashMap<Target, Look>,
-    logo: Option<TextureHandle>,
 }
 
 const TILE: f32 = 78.0;
@@ -33,54 +32,6 @@ const SWATCH: f32 = 32.0;
 const PREVIEW_WIDTH: f32 = 300.0;
 const HEADING: f32 = 20.0;
 const MARGIN: i8 = 16;
-
-/// Frame for the top bar.
-pub fn header_frame() -> egui::Frame {
-    egui::Frame::new()
-        .fill(NIGHT)
-        .inner_margin(egui::Margin::symmetric(MARGIN, 10))
-}
-
-/// Frame for the bottom bar with the two switches.
-pub fn footer_frame() -> egui::Frame {
-    egui::Frame::new()
-        .fill(LOBBY)
-        .stroke(Stroke::new(1.0, LINE))
-        .inner_margin(egui::Margin::symmetric(MARGIN, 12))
-}
-
-/// Frame for the middle of the page.
-pub fn body_frame() -> egui::Frame {
-    egui::Frame::new()
-        .fill(NIGHT)
-        .inner_margin(egui::Margin::symmetric(MARGIN, 8))
-}
-
-/// The top bar: logo, name and the big on/off switch.
-pub fn header(app: &mut SettingsApp, ui: &mut egui::Ui) {
-    ui.horizontal(|ui| {
-        if let Some(logo) = logo(app, ui.ctx()) {
-            ui.add(egui::Image::new(&logo).fit_to_exact_size(vec2(36.0, 36.0)));
-        }
-        ui.add_space(2.0);
-        ui.label(
-            RichText::new("Rusticle")
-                .font(theme::display_font(28.0))
-                .color(INK),
-        );
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let on = &mut app.config.show_crosshair;
-            switch(ui, on, 1.35).on_hover_text("Show or hide the crosshair on your screen.");
-            let text = if *on { "Crosshair on" } else { "Crosshair off" };
-            let color = if *on { INK } else { MIST };
-            ui.label(
-                RichText::new(text)
-                    .font(theme::display_font(19.0))
-                    .color(color),
-            );
-        });
-    });
-}
 
 /// The bottom bar: the two switches and "More settings".
 pub fn footer(app: &mut SettingsApp, ui: &mut egui::Ui) {
@@ -118,7 +69,7 @@ pub fn footer(app: &mut SettingsApp, ui: &mut egui::Ui) {
                 )
                 .clicked()
             {
-                app.tab = Tab::Designer;
+                app.page = Page::Designer;
             }
         });
     });
@@ -520,14 +471,4 @@ fn switch(ui: &mut egui::Ui, on: &mut bool, scale: f32) -> egui::Response {
     let x = egui::lerp((rect.left() + radius)..=(rect.right() - radius), t);
     painter.circle_filled(pos2(x, rect.center().y), radius * 0.78, INK);
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
-}
-
-fn logo(app: &mut SettingsApp, ctx: &egui::Context) -> Option<TextureHandle> {
-    if app.simple.logo.is_none() {
-        let img = rusticle_core::render::decode_png(crate::logo::PNG).ok()?;
-        let size = [img.width as usize, img.height as usize];
-        let image = egui::ColorImage::from_rgba_unmultiplied(size, &img.rgba);
-        app.simple.logo = Some(ctx.load_texture("logo", image, egui::TextureOptions::LINEAR));
-    }
-    app.simple.logo.clone()
 }

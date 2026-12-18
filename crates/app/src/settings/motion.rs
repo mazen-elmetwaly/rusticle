@@ -18,6 +18,22 @@ impl Motion {
     }
 }
 
+impl Motion {
+    /// Progress 0.0..=1.0 of an animation that started at egui time `start`
+    /// and lasts `secs`; keeps the window repainting until it is done.
+    pub fn progress(&self, ctx: &egui::Context, start: f64, secs: f32) -> f32 {
+        if !self.enabled || secs <= 0.0 {
+            return 1.0;
+        }
+        let elapsed = ctx.input(|i| i.time) - start;
+        let t = (elapsed / f64::from(secs)).clamp(0.0, 1.0) as f32;
+        if t < 1.0 {
+            ctx.request_repaint();
+        }
+        t
+    }
+}
+
 /// Fast start, gentle stop.
 pub fn ease_out(t: f32) -> f32 {
     let t = t.clamp(0.0, 1.0);
@@ -72,6 +88,29 @@ mod tests {
         frame(&ctx, |c| motion.t(c, id, false, 0.2));
         let v = frame(&ctx, |c| motion.t(c, id, true, 0.2));
         assert!(v < 1.0, "animates instead of jumping, got {v}");
+    }
+
+    fn frame_at(ctx: &egui::Context, time: f64, mut f: impl FnMut(&egui::Context) -> f32) -> f32 {
+        let mut v = -1.0;
+        let input = egui::RawInput {
+            time: Some(time),
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| v = f(ui.ctx()));
+        out.textures_delta.clear();
+        v
+    }
+
+    #[test]
+    fn progress_runs_from_start_to_end() {
+        let ctx = egui::Context::default();
+        let on = Motion { enabled: true };
+        assert_eq!(frame_at(&ctx, 10.0, |c| on.progress(c, 10.0, 0.2)), 0.0);
+        let mid = frame_at(&ctx, 10.1, |c| on.progress(c, 10.0, 0.2));
+        assert!((mid - 0.5).abs() < 1e-3, "{mid}");
+        assert_eq!(frame_at(&ctx, 11.0, |c| on.progress(c, 10.0, 0.2)), 1.0);
+        let off = Motion { enabled: false };
+        assert_eq!(frame_at(&ctx, 10.0, |c| off.progress(c, 10.0, 0.2)), 1.0);
     }
 
     #[test]

@@ -41,10 +41,6 @@ pub fn heading(size: f32) -> FontId {
 }
 
 /// Segoe UI, for body text.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the Volt pages use it from Task 8")
-)]
 pub fn body(size: f32) -> FontId {
     FontId::proportional(size)
 }
@@ -201,7 +197,6 @@ pub fn paint_scene(painter: &Painter, rect: Rect) {
 
 // ---- Stage C transition: the old pages still use these names. They go
 // away with those pages at the end of Task 9.
-pub const NIGHT: Color32 = color::BG;
 pub const LOBBY: Color32 = color::TILE;
 pub const LOBBY_HI: Color32 = color::HOVER;
 pub const LINE: Color32 = color::LINE;
