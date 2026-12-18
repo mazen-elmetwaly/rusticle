@@ -64,6 +64,8 @@ be sure it's the real file.
 3. Pick a crosshair, a colour and a size. The crosshair on screen changes right
    away; there's nothing to save.
 
+<p align="center"><img src="docs/settings.png" width="588" alt="The Rusticle settings page: crosshair preview, 12 crosshair tiles, 8 colours, Small / Medium / Big, and two switches"></p>
+
 The settings page also has two switches:
 
 - **A different crosshair for each weapon:** in Fortnite, pressing 1–5 or F

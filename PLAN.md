@@ -423,7 +423,8 @@ Claude Code: do one phase at a time. Don't start the next phase until every ✅ 
 - [x] winget manifests in `packaging/winget/` (point at the MSI; filled in per release by `build.ps1`) + instructions to submit to `microsoft/winget-pkgs`
 - [x] `release.yml` builds zip + msi on a `v*` tag (tag must match Cargo.toml) and attaches them, the checksums and the winget manifests to a **draft** GitHub Release. CI also builds the packages on every PR.
 - [x] README: features, preset gallery (rendered by `cargo run -p rusticle-core --example preset_gallery`), install options, display modes + Fullscreen Checker, safety section from §3, performance table
-  - Still to do: a settings-window screenshot, and the comparison with other crosshair apps (needs measuring on Windows).
+  - [x] Settings-window screenshot (`docs/settings.png`, fresh config; debug build with `RUSTICLE_SHOT_DIR`, then `tools/shot_to_png.py`)
+  - Still to do: the comparison with other crosshair apps (needs measuring on Windows).
 - [x] Exe version info (name, version, description) generated from Cargo.toml by `build.rs`
 - Note: unsigned exes trigger SmartScreen warnings. Look into free code signing for open source (e.g. SignPath Foundation).
 - ✅ A fresh Windows VM can install from every method; the performance numbers are recorded
