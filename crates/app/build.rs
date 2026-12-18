@@ -76,15 +76,17 @@ fn resource_script(ico: &Path) -> String {
     // rc strings use C escapes, so double every backslash in the path.
     let ico = ico.display().to_string().replace('\\', "\\\\");
     let description = env("CARGO_PKG_DESCRIPTION").replace('"', "'");
+    // No `#include <winver.h>`: outside a Visual Studio developer prompt
+    // rc.exe has no INCLUDE path and can't find it. Its values, written out:
+    // VS_VERSION_INFO = 1, VOS_NT_WINDOWS32 = 0x40004, VFT_APP = 0x1.
     format!(
-        r#"#include <winver.h>
-{ICON_ID} ICON "{ico}"
+        r#"{ICON_ID} ICON "{ico}"
 
-VS_VERSION_INFO VERSIONINFO
+1 VERSIONINFO
 FILEVERSION {numbers}
 PRODUCTVERSION {numbers}
-FILEOS VOS_NT_WINDOWS32
-FILETYPE VFT_APP
+FILEOS 0x40004L
+FILETYPE 0x1L
 BEGIN
   BLOCK "StringFileInfo"
   BEGIN
