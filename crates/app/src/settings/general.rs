@@ -2,7 +2,7 @@
 //! autostart, hotkeys, monitor.
 
 use eframe::egui;
-use rusticle_core::config::{AimActionKind, AimMode, DisplayMode};
+use rusticle_core::config::{AimActionKind, AimMode};
 use rusticle_core::display::PRIMARY;
 
 use super::SettingsApp;
@@ -179,23 +179,10 @@ fn hotkeys(app: &mut SettingsApp, ui: &mut egui::Ui) {
 fn display(app: &mut SettingsApp, ui: &mut egui::Ui) {
     ui.heading("Display");
     let c = &mut app.config;
-    ui.radio_value(
-        &mut c.display_mode,
-        DisplayMode::Overlay,
-        "Normal overlay (lightest; Windowed and Windowed Fullscreen)",
-    );
-    ui.radio_value(
-        &mut c.display_mode,
-        DisplayMode::Gamebar,
-        "Xbox Game Bar widget (for true exclusive fullscreen)",
-    );
-    if c.display_mode == DisplayMode::Gamebar {
-        ui.colored_label(
-            ui.visuals().warn_fg_color,
-            "Game Bar mode needs the Rusticle widget, which comes with the MSIX \
-             installer in a later version. Until it is installed, the normal overlay is used.",
-        );
-    }
+    // Only the normal overlay ships for now. The Xbox Game Bar widget mode
+    // (PLAN.md Phase 8) is deferred, so it is not offered here; a config
+    // that still says "gamebar" simply uses the overlay.
+    ui.label("Rusticle draws the crosshair as a normal overlay: Windowed, Windowed Fullscreen, and Fullscreen with Windows' fullscreen optimizations on (the default).");
     ui.add_space(4.0);
     ui.checkbox(
         &mut c.hide_from_capture,

@@ -1,7 +1,7 @@
 """Draws the Rusticle logo and writes the app icon assets.
 
 Dev-only tool (needs Pillow): `python tools/make_logo.py`
-Writes crates/app/assets/logo.png (256 px) and rusticle.ico (16-256 px).
+Writes crates/app/assets/logo.png (128 px) and rusticle.ico (16-256 px).
 The outputs are committed; the build never runs this.
 """
 
@@ -67,7 +67,7 @@ def logo() -> Image.Image:
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     big = logo()
-    big.resize((256, 256), Image.LANCZOS).save(OUT / "logo.png", optimize=True)
+    big.resize((128, 128), Image.LANCZOS).save(OUT / "logo.png", optimize=True)
     sizes = [16, 24, 32, 48, 64, 128, 256]
     big.resize((256, 256), Image.LANCZOS).save(OUT / "rusticle.ico", sizes=[(s, s) for s in sizes])
     print("wrote", OUT / "logo.png", OUT / "rusticle.ico")

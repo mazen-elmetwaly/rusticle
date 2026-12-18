@@ -4,9 +4,10 @@
 //!    calls into them, so they are never mapped into the always-running
 //!    overlay process, which keeps its working set under the 10 MB target
 //!    (PLAN.md §1).
-//! 2. Embed the app icon (`assets/rusticle.rc`) with the Windows SDK's
-//!    `rc.exe`. If the SDK can't be found the build still succeeds, just
-//!    without the icon.
+//! 2. Embed the app icon and version info (name, version, description that
+//!    Explorer and Task Manager show) with the Windows SDK's `rc.exe`. The
+//!    `.rc` file is generated so the version always matches Cargo.toml. If
+//!    the SDK can't be found the build still succeeds, just without them.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -23,25 +24,34 @@ fn main() {
     embed_icon();
 }
 
+/// Icon resource ID; `src/logo.rs` loads the same ID for the tray.
+const ICON_ID: u16 = 1;
+
 fn embed_icon() {
-    let assets = Path::new("assets");
-    println!("cargo:rerun-if-changed=assets/rusticle.rc");
     println!("cargo:rerun-if-changed=assets/rusticle.ico");
     let Some(rc) = find_rc() else {
         println!("cargo:warning=rc.exe (Windows SDK) not found: building without the app icon");
         return;
     };
-    let Some(out) = std::env::var_os("OUT_DIR").map(PathBuf::from) else {
+    let (Some(out), Some(manifest_dir)) = (
+        std::env::var_os("OUT_DIR").map(PathBuf::from),
+        std::env::var_os("CARGO_MANIFEST_DIR").map(PathBuf::from),
+    ) else {
         println!("cargo:warning=OUT_DIR not set: building without the app icon");
         return;
     };
+    let ico = manifest_dir.join("assets").join("rusticle.ico");
+    let script = out.join("rusticle.rc");
+    if let Err(e) = std::fs::write(&script, resource_script(&ico)) {
+        println!("cargo:warning=could not write {}: {e}", script.display());
+        return;
+    }
     let res = out.join("rusticle.res");
     let status = Command::new(&rc)
-        .current_dir(assets)
         .arg("/nologo")
         .arg("/fo")
         .arg(&res)
-        .arg("rusticle.rc")
+        .arg(&script)
         .status();
     match status {
         Ok(s) if s.success() => println!("cargo:rustc-link-arg-bins={}", res.display()),
@@ -50,6 +60,53 @@ fn embed_icon() {
             println!("cargo:warning=could not run rc.exe ({e}): building without the app icon")
         }
     }
+}
+
+/// The icon plus a VERSIONINFO block built from the package metadata.
+fn resource_script(ico: &Path) -> String {
+    let env = |k: &str| std::env::var(k).unwrap_or_default();
+    let version = env("CARGO_PKG_VERSION");
+    let part = |k: &str| env(k).parse::<u16>().unwrap_or(0);
+    let numbers = format!(
+        "{},{},{},0",
+        part("CARGO_PKG_VERSION_MAJOR"),
+        part("CARGO_PKG_VERSION_MINOR"),
+        part("CARGO_PKG_VERSION_PATCH")
+    );
+    // rc strings use C escapes, so double every backslash in the path.
+    let ico = ico.display().to_string().replace('\\', "\\\\");
+    let description = env("CARGO_PKG_DESCRIPTION").replace('"', "'");
+    format!(
+        r#"#include <winver.h>
+{ICON_ID} ICON "{ico}"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION {numbers}
+PRODUCTVERSION {numbers}
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName", "Rusticle"
+      VALUE "FileDescription", "{description}"
+      VALUE "FileVersion", "{version}"
+      VALUE "InternalName", "rusticle"
+      VALUE "LegalCopyright", "MIT License"
+      VALUE "OriginalFilename", "rusticle.exe"
+      VALUE "ProductName", "Rusticle"
+      VALUE "ProductVersion", "{version}"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END
+"#
+    )
 }
 
 /// The newest x64 `rc.exe` under `Windows Kits\10\bin\<version>\`.
