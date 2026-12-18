@@ -10,7 +10,7 @@ each phase).
 - **All four stages done** on `claude/pensive-noether-ik7ztg` (plan:
   `docs/superpowers/plans/2026-12-18-volt-redesign.md`, all boxes ticked;
   PLAN.md Phase 11). The user OK'd Stages A, B and C after trying them on
-  their PC; Stage D (docs, measurements) is waiting for their OK.
+  their PC; Stage D was OK'd too, and the branch was fast-forwarded into `main` (97e0a14).
 - **Still to do before merging:**
   1. Done: overlay re-measured with the final build (`9fe0ac1`): 2.2 MB
      private, 0 ms idle CPU, startup 40–110 ms. Script used:
@@ -23,9 +23,7 @@ each phase).
      (`Picker::delete_saved`), and Cancel keeps the preview if that crosshair
      is gone; removing a Saved crosshair asks first; the PNG button respects
      the layer limit; layer numbering skips the image; the tray's fullscreen
-     notice names the Volt path. Left: user's Stage D OK, then
-     finishing-a-development-branch. Fast-forward `main` only when the user
-     says so.
+     notice names the Volt path. Merged into `main` with the user's OK.
 - **Rulings made while building (tell the user if asked):** Lilita One is
   embedded unmodified (OFL reserves the name for unmodified copies) instead
   of the planned subset; the app crate is size-optimised to keep the exe at
