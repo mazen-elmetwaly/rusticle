@@ -1,2 +1,8 @@
 # Vendored skills: keep bytes exactly as upstream (bash scripts need LF).
 .claude/skills/** -text
+
+# GitHub's language bar: the Claude Code skills under .claude/ (HTML video
+# templates, Python and shell helpers) are tooling, not Rusticle's code.
+.claude/** linguist-vendored
+docs/** linguist-documentation
+tools/** linguist-vendored

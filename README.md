@@ -1,15 +1,41 @@
-# Rusticle
+<p align="center">
+  <img src="docs/readme/banner.png" alt="Rusticle: the tiny crosshair overlay for Windows 10 and 11. 103 crosshairs, about 2 MB of memory, 0% idle CPU, and it never touches the game.">
+</p>
 
-A tiny crosshair overlay for Windows 10 and 11, written in Rust.
+<p align="center">
+  <a href="https://github.com/mazen-elmetwaly/rusticle/releases/latest"><img src="docs/readme/download.png" width="300" alt="Download for Windows"></a>
+</p>
 
-Rusticle puts a crosshair in the middle of your screen, on top of your game.
-It's a separate, click-through window: it never touches the game itself.
+<p align="center">
+  <a href="https://github.com/mazen-elmetwaly/rusticle/releases/latest"><img src="https://img.shields.io/github/v/release/mazen-elmetwaly/rusticle?style=flat-square&color=C8FF3D&labelColor=17171C&label=version" alt="Latest version"></a>
+  <a href="https://github.com/mazen-elmetwaly/rusticle/releases"><img src="https://img.shields.io/github/downloads/mazen-elmetwaly/rusticle/total?style=flat-square&color=C8FF3D&labelColor=17171C" alt="Downloads"></a>
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-C8FF3D?style=flat-square&labelColor=17171C" alt="Windows 10 and 11">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-C8FF3D?style=flat-square&labelColor=17171C" alt="MIT license"></a>
+</p>
 
-- **103 crosshairs:** dots, crosses, scope rings, T-shapes, arrows and glowing
-  neon styles, each in any colour and three sizes. Click one and it's on screen.
-- **Light:** about 1–3 MB of memory while it runs, and no CPU while nothing changes.
-- **Weapon crosshairs (optional):** in Fortnite, keys 1–5 and the pickaxe can each have their own crosshair.
-- **Free and open source** (MIT).
+<p align="center">
+  <b>A free crosshair for any game.</b> Pick one of 103 styles, or design your own.<br>
+  It's a separate, click-through window on top of the game: it never touches the game itself.
+</p>
+
+## Start in 30 seconds
+
+1. **Download** `rusticle-<version>-x64.msi` from the [latest release](https://github.com/mazen-elmetwaly/rusticle/releases/latest) and open it. No admin needed.
+2. **Start Rusticle.** A crosshair appears in the middle of your screen.
+3. **Pick your crosshair:** press **F10** (or double-click the Rusticle shortcut again), click a tile, then **Use this crosshair**.
+
+That's it. **F8** shows or hides the crosshair at any time.
+
+<p align="center"><img src="docs/settings.png" width="588" alt="The Rusticle settings window: a sidebar of pages, a grid of crosshair tiles with category chips and search, and a side panel with a live preview, colours, sizes, Glow and Outline"></p>
+
+## Why Rusticle
+
+- 🎯 **103 crosshairs**: Dots, crosses, scope rings, T-shapes, arrows and glowing neon styles. Any colour, three sizes, glow and outline.
+- 🛠️ **Make your own**: The Designer stacks up to 8 layers (cross, dot, ring, square, brackets, chevrons, arrows or your own PNG) and shares them as short codes.
+- 🔫 **Per-weapon crosshairs**: In Fortnite, keys 1–5 and the pickaxe can each have their own crosshair, plus a tiny dot while aiming.
+- 🪶 **Featherweight**: About 2 MB of memory and no CPU while nothing changes. No render loop.
+- 🛡️ **Plays it safe**: No injection, no memory reading, no screen capture, no input sending. [Details below](#safety-and-anti-cheat).
+- 💸 **Free and open source**: MIT licensed, written in Rust.
 
 ## Crosshairs
 
@@ -30,35 +56,7 @@ own PNG).
 Shown at 200 % display scale. Regenerate with
 `cargo run -p rusticle-core --example preset_gallery -- docs/presets`.
 
-## Install
-
-Download from the [latest release](https://github.com/mazen-elmetwaly/rusticle/releases/latest):
-
-| Download | What it is |
-|---|---|
-| `rusticle-<version>-x64.msi` | Installer. Installs for your user only (no admin needed), adds Start menu and desktop shortcuts, and uninstalls from Windows Settings → Apps. |
-| `rusticle-<version>-portable.zip` | Just `rusticle.exe`. Unzip anywhere and run it. Settings are kept in `%APPDATA%\Rusticle`. |
-
-winget support is planned (`winget install MazenElmetwaly.Rusticle`) once the
-package is accepted.
-
-**Windows SmartScreen:** Rusticle isn't code-signed yet, so Windows may say
-"Windows protected your PC" the first time. Click **More info → Run anyway**.
-Check the download against `SHA256SUMS.txt` on the release page if you want to
-be sure it's the real file.
-
 ## Using it
-
-1. Start **Rusticle**. A crosshair appears in the middle of your main screen,
-   and the Rusticle icon appears in the tray (bottom right).
-2. Open the settings: double-click the Rusticle shortcut again, or right-click
-   the tray icon → **Open Settings**.
-3. On **Crosshairs**, click a tile. It shows on screen right away, and a panel
-   slides in with colours, Small / Medium / Large, Glow and Outline.
-   **Use this crosshair** keeps it; **Cancel** (or closing the window) puts
-   your old one back.
-
-<p align="center"><img src="docs/settings.png" width="588" alt="The Rusticle settings window: a sidebar of pages, a grid of crosshair tiles with category chips and search, and a side panel with a live preview, colours, sizes, Glow and Outline"></p>
 
 The other pages:
 
@@ -83,25 +81,6 @@ Accessibility → Visual effects) everything appears instantly.
 Upgrading from 0.1.0: your crosshairs, weapon slots and hotkeys are kept. The
 old settings file is saved once as `%APPDATA%\Rusticle\config.v1.bak.toml`.
 
-## Fullscreen games
-
-Rusticle draws a normal window on top of the game, so it works when the game
-runs in **Windowed**, **Windowed Fullscreen** (borderless), or **Fullscreen
-with Windows' fullscreen optimizations on**. That last one is the Windows
-default, and it's how Fortnite's Fullscreen mode (DirectX 11, DirectX 12 and
-Performance) shows overlays.
-
-If the crosshair disappears in fullscreen, fullscreen optimizations are
-probably turned off for the game. Open the **Settings** page →
-**Fullscreen** → **Check fullscreen**. It reads only Windows settings (never the game's files)
-and shows what is off. **Fix…** asks first, saves a backup, and **Undo fixes**
-puts everything back. Rusticle also shows one tray notification if it sees a
-game in true exclusive fullscreen.
-
-A second display mode using an official Xbox Game Bar widget (for true
-exclusive fullscreen) is planned but not built yet; nobody has confirmed that
-pinned widgets show over exclusive-fullscreen games.
-
 ## Safety and anti-cheat
 
 Rusticle never:
@@ -124,7 +103,43 @@ Overlays like this are widely used, but no tool can promise a game won't
 change its rules. **Some tournaments ban crosshair overlays.** Following each
 game's rules is up to you.
 
-## Performance
+## Fullscreen games
+
+Rusticle draws a normal window on top of the game, so it works when the game
+runs in **Windowed**, **Windowed Fullscreen** (borderless), or **Fullscreen
+with Windows' fullscreen optimizations on**. That last one is the Windows
+default, and it's how Fortnite's Fullscreen mode (DirectX 11, DirectX 12 and
+Performance) shows overlays.
+
+If the crosshair disappears in fullscreen, fullscreen optimizations are
+probably turned off for the game. Open the **Settings** page →
+**Fullscreen** → **Check fullscreen**. It reads only Windows settings (never the game's files)
+and shows what is off. **Fix…** asks first, saves a backup, and **Undo fixes**
+puts everything back. Rusticle also shows one tray notification if it sees a
+game in true exclusive fullscreen.
+
+A second display mode using an official Xbox Game Bar widget (for true
+exclusive fullscreen) is planned but not built yet; nobody has confirmed that
+pinned widgets show over exclusive-fullscreen games.
+
+## Install options
+
+Download from the [latest release](https://github.com/mazen-elmetwaly/rusticle/releases/latest):
+
+| Download | What it is |
+|---|---|
+| `rusticle-<version>-x64.msi` | Installer. Installs for your user only (no admin needed), adds Start menu and desktop shortcuts, and uninstalls from Windows Settings → Apps. |
+| `rusticle-<version>-portable.zip` | Just `rusticle.exe`. Unzip anywhere and run it. Settings are kept in `%APPDATA%\Rusticle`. |
+
+`winget install MazenElmetwaly.Rusticle` is coming once Microsoft accepts the package.
+
+**Windows SmartScreen:** Rusticle isn't code-signed yet, so Windows may say
+"Windows protected your PC" the first time. Click **More info → Run anyway**.
+Check the download against `SHA256SUMS.txt` on the release page if you want to
+be sure it's the real file.
+
+<details>
+<summary><b>Performance</b></summary>
 
 Measured during development on the author's PC (Windows 11) with the
 release build; settings window closed.
@@ -140,7 +155,10 @@ Why it's light: the crosshair is drawn once into a small bitmap and shown with
 a layered window, so there's no render loop. The settings window (egui) is a
 separate process that only runs while it's open.
 
-## Compared with other crosshair apps
+</details>
+
+<details>
+<summary><b>Compared with other crosshair apps</b></summary>
 
 From each app's own store or project page, December 2026. Prices change;
 check the store.
@@ -157,7 +175,10 @@ check the store.
 "—" means the page doesn't say. Rusticle's memory and CPU numbers are in the
 table above; the others haven't been measured side by side.
 
-## Building from source
+</details>
+
+<details>
+<summary><b>Building from source</b></summary>
 
 Needs Windows 10 1809+ or 11, [Rust](https://rustup.rs) (the toolchain in
 `rust-toolchain.toml` installs itself) and the Visual Studio Build Tools with
@@ -177,6 +198,8 @@ release with the files attached.
 Layout: `crates/core` holds all the logic (config, renderer, presets, share
 codes, weapon switching) with no Windows code, so it's tested on any OS.
 `crates/app` is the Windows app. See `PLAN.md` for the full design.
+
+</details>
 
 ## License
 
