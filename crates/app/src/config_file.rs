@@ -251,12 +251,14 @@ mod tests {
         let dir = temp_dir("save");
         let path = dir.join(CONFIG_FILE);
         std::fs::write(&path, "old").expect("write");
+        // A profile the default config has (since v2 it has two).
+        let aim = rusticle_core::slots::AIM_PROFILE;
         let config = Config {
-            default_profile: "Big Dot".into(),
+            default_profile: aim.into(),
             ..Config::default()
         };
         save_atomic(&path, &config).expect("save");
-        assert_eq!(reload(&dir).expect("reload").default_profile, "Big Dot");
+        assert_eq!(reload(&dir).expect("reload").default_profile, aim);
         assert!(!dir.join("config.toml.tmp").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
