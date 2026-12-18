@@ -45,7 +45,7 @@ pub fn run() -> anyhow::Result<()> {
     };
     let data_dir = config_file::data_dir()?;
     let (config, load_warning) = match config_file::load_or_create(&data_dir) {
-        Loaded::Existing(c) | Loaded::Created(c) => (c, None),
+        Loaded::Existing(c) | Loaded::Created(c) | Loaded::Migrated(c) => (c, None),
         Loaded::Fallback { config, reason } => (config, Some(reason)),
     };
     let mut viewport = egui::ViewportBuilder::default()

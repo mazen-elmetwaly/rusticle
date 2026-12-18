@@ -8,6 +8,8 @@ use anyhow::Context as _;
 use rusticle_core::config::Config;
 
 pub const CONFIG_FILE: &str = "config.toml";
+/// Copy of a version-1 config, written once before it is upgraded.
+pub const BACKUP_V1_FILE: &str = "config.v1.bak.toml";
 
 /// `%APPDATA%\Rusticle`, created if missing.
 pub fn data_dir() -> anyhow::Result<PathBuf> {
@@ -34,6 +36,9 @@ pub enum Loaded {
     Existing(Config),
     /// There was no file: defaults were written to disk (first run).
     Created(Config),
+    /// The file was an older version: it was copied to `config.v1.bak.toml`
+    /// and the upgraded config was written in its place.
+    Migrated(Config),
     /// The file is unreadable or invalid. Defaults are used in memory and the
     /// user's file is left untouched so they can fix it.
     Fallback { config: Config, reason: String },
@@ -42,18 +47,31 @@ pub enum Loaded {
 impl Loaded {
     pub fn into_config(self) -> Config {
         match self {
-            Self::Existing(c) | Self::Created(c) | Self::Fallback { config: c, .. } => c,
+            Self::Existing(c)
+            | Self::Created(c)
+            | Self::Migrated(c)
+            | Self::Fallback { config: c, .. } => c,
         }
     }
 }
 
 /// Loads `config.toml` from `dir`. Never fails: on any problem it falls back
-/// to the default config (PLAN.md §8).
+/// to the default config (PLAN.md §8). A version-1 file is backed up to
+/// `config.v1.bak.toml` (an existing backup is kept) and then upgraded.
 pub fn load_or_create(dir: &Path) -> Loaded {
     let path = dir.join(CONFIG_FILE);
     match std::fs::read_to_string(&path) {
-        Ok(text) => match Config::from_toml(&text) {
-            Ok(config) => Loaded::Existing(config),
+        Ok(text) => match Config::load_any(&text) {
+            Ok(loaded) if loaded.migrated_from.is_none() => Loaded::Existing(loaded.config),
+            Ok(loaded) => match upgrade(dir, &text, &loaded.config) {
+                Ok(()) => Loaded::Migrated(loaded.config),
+                // Running on the upgraded config in memory is fine; the old
+                // file stays as it was and is upgraded on the next start.
+                Err(e) => Loaded::Fallback {
+                    config: loaded.config,
+                    reason: format!("could not upgrade {}: {e:#}", path.display()),
+                },
+            },
             Err(e) => Loaded::Fallback {
                 config: Config::default(),
                 reason: e.to_string(),
@@ -76,14 +94,25 @@ pub fn load_or_create(dir: &Path) -> Loaded {
     }
 }
 
+/// Backs up the old file's `text` (never over an existing backup), then
+/// writes the upgraded `config` over `config.toml`.
+fn upgrade(dir: &Path, text: &str, config: &Config) -> anyhow::Result<()> {
+    let backup = dir.join(BACKUP_V1_FILE);
+    if !backup.exists() {
+        std::fs::write(&backup, text).with_context(|| format!("write {}", backup.display()))?;
+    }
+    save_atomic(&dir.join(CONFIG_FILE), config)
+}
+
 /// Re-reads the config after a change. Unlike startup, an invalid file keeps
 /// the current config instead of resetting to defaults, so a half-finished
-/// hand edit doesn't wipe the crosshair.
+/// hand edit doesn't wipe the crosshair. An older version is converted in
+/// memory only; the file is upgraded (with a backup) on the next start.
 pub fn reload(dir: &Path) -> anyhow::Result<Config> {
     let path = dir.join(CONFIG_FILE);
     let text =
         std::fs::read_to_string(&path).with_context(|| format!("read {}", path.display()))?;
-    Ok(Config::from_toml(&text)?)
+    Ok(Config::load_any(&text)?.config)
 }
 
 /// Writes `config` to `path` via `path.tmp` + rename, so readers never see a
@@ -229,6 +258,49 @@ mod tests {
         save_atomic(&path, &config).expect("save");
         assert_eq!(reload(&dir).expect("reload").default_profile, "Big Dot");
         assert!(!dir.join("config.toml.tmp").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    const V1_TEXT: &str = include_str!("../../core/tests/fixtures/user_v1.toml");
+
+    #[test]
+    fn v1_file_is_backed_up_then_upgraded() {
+        let dir = temp_dir("migrate");
+        std::fs::write(dir.join(CONFIG_FILE), V1_TEXT).expect("write");
+        let config = match load_or_create(&dir) {
+            Loaded::Migrated(c) => c,
+            other => panic!("expected Migrated, got {:?}", other.into_config().version),
+        };
+        assert_eq!(config.version, 2);
+        assert_eq!(config.profiles.len(), 15);
+        let backup = std::fs::read_to_string(dir.join(BACKUP_V1_FILE)).expect("backup");
+        assert_eq!(backup, V1_TEXT);
+        let text = std::fs::read_to_string(dir.join(CONFIG_FILE)).expect("config");
+        assert!(text.starts_with("version = 2"), "{text}");
+        assert_eq!(Config::from_toml(&text).expect("v2 file"), config);
+        // Second start: plain v2, nothing to migrate.
+        assert!(matches!(load_or_create(&dir), Loaded::Existing(_)));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn existing_backup_is_not_overwritten() {
+        let dir = temp_dir("migrate-keep");
+        std::fs::write(dir.join(BACKUP_V1_FILE), "older backup").expect("write");
+        std::fs::write(dir.join(CONFIG_FILE), V1_TEXT).expect("write");
+        assert!(matches!(load_or_create(&dir), Loaded::Migrated(_)));
+        let backup = std::fs::read_to_string(dir.join(BACKUP_V1_FILE)).expect("backup");
+        assert_eq!(backup, "older backup");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reload_reads_a_v1_file_without_writing() {
+        let dir = temp_dir("reload-v1");
+        std::fs::write(dir.join(CONFIG_FILE), V1_TEXT).expect("write");
+        assert_eq!(reload(&dir).expect("reload").profiles.len(), 15);
+        let text = std::fs::read_to_string(dir.join(CONFIG_FILE)).expect("config");
+        assert_eq!(text, V1_TEXT, "reload never rewrites the file");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

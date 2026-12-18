@@ -43,10 +43,10 @@
 **Interfaces:**
 - Produces: `legacy::model::{ProfileV1, CrossV1, DotV1, CircleV1, SquareV1, ImageV1, ConfigV1}` — byte-for-byte copies of today's `config::{Profile, Cross, Dot, Circle, Square, Image, Config}` (same serde attributes and defaults, `version` included); `legacy::render_v1::render_v1(p: &ProfileV1, scale: f32, image: Option<&RgbaImage>) -> Result<Rendered, RenderError>` — today's `render::render` moved verbatim (compiled only under `#[cfg(test)]`; it is the oracle).
 
-- [ ] **Step 1:** Copy the v1 structs and the current renderer into `legacy` unchanged (rename types with the `V1` suffix only). Mark `render_v1` `#[cfg(test)]`.
-- [ ] **Step 2: Test** `legacy::tests::v1_oracle_matches_current_renderer` — for all 12 presets in today's `presets::all()` at scales 1.0, 1.25, 2.0: `render_v1(&to_v1(p)) == render::render(p)` (bitmaps equal). This proves the copy before anything changes.
-- [ ] **Step 3:** Run `cargo test -p rusticle-core legacy` → PASS.
-- [ ] **Step 4:** Commit `core: freeze v1 profile model and renderer as legacy (migration oracle)`.
+- [x] **Step 1:** Copy the v1 structs and the current renderer into `legacy` unchanged (rename types with the `V1` suffix only). Mark `render_v1` `#[cfg(test)]`.
+- [x] **Step 2: Test** `legacy::tests::v1_oracle_matches_current_renderer` — for all 12 presets in today's `presets::all()` at scales 1.0, 1.25, 2.0: `render_v1(&to_v1(p)) == render::render(p)` (bitmaps equal). This proves the copy before anything changes.
+- [x] **Step 3:** Run `cargo test -p rusticle-core legacy` → PASS.
+- [x] **Step 4:** Commit `core: freeze v1 profile model and renderer as legacy (migration oracle)`.
 
 ### Task 2: Layer model, config v2 and v1 migration
 
@@ -67,14 +67,14 @@
 - Produces (`config.rs`): `Profile { name, offset, antialias, saved: bool, layers: Vec<Layer> }`; `Profile::image_layer(&self) -> Option<(&str, f32)>`; `pub const CONFIG_VERSION: u32 = 2`; `Config::from_toml(text) -> Result<Config, ConfigError>` still rejects invalid input; new `Config::load_any(text: &str) -> Result<LoadedConfig, ConfigError>` with `pub struct LoadedConfig { pub config: Config, pub migrated_from: Option<u32> }`.
 - Produces (`legacy/migrate.rs`): `pub fn profile_from_v1(p: &ProfileV1) -> Profile` (layer order: image, square, circle, cross, dot — only enabled slots; v1 profiles get `saved = true`), `pub fn config_from_v1(c: ConfigV1) -> Config`.
 
-- [ ] **Step 1: Tests (fail first)**
+- [x] **Step 1: Tests (fail first)**
   - `layers::tests::toml_round_trip_every_shape` — a profile with one layer of each `Shape` variant survives `to_toml` → `from_toml` unchanged.
   - `config::tests::v2_rejects_more_than_8_layers`, `…rejects_ring_segments_over_12`, `…rejects_glow_radius_over_24`.
   - `migrate::tests::migrates_users_real_config` — `Config::load_any(fixture)` gives `migrated_from == Some(1)`, 15 profiles, the same `default_profile`, bindings (incl. `__hidden__`), aim action and hotkeys, and each profile's layers are the v1 enabled slots in order image, square, circle, cross, dot.
   - `config::tests::load_any_v2_is_not_migrated` and `…version_3_is_rejected`.
-- [ ] **Step 2:** `cargo test -p rusticle-core` → the new tests FAIL (types missing).
-- [ ] **Step 3:** Implement the types and `load_any` (peek `version` with a tiny `#[derive(Deserialize)] struct Version { version: u32 }`; 1 → `ConfigV1` → `config_from_v1`; 2 → `Config`). Validation limits: layers ≤ 8, ring segments ≤ 12, glow radius ≤ 24, plus today's per-shape ranges. `render::render` keeps compiling by drawing only Dot/Cross/Ring/Square/Image layers the v1 way until Task 3 (no new shapes yet).
-- [ ] **Step 4:** `cargo test -p rusticle-core` → PASS. Commit `core: layer-based Profile, config v2, v1 migration`.
+- [x] **Step 2:** `cargo test -p rusticle-core` → the new tests FAIL (types missing).
+- [x] **Step 3:** Implement the types and `load_any` (peek `version` with a tiny `#[derive(Deserialize)] struct Version { version: u32 }`; 1 → `ConfigV1` → `config_from_v1`; 2 → `Config`). Validation limits: layers ≤ 8, ring segments ≤ 12, glow radius ≤ 24, plus today's per-shape ranges. `render::render` keeps compiling by drawing only Dot/Cross/Ring/Square/Image layers the v1 way until Task 3 (no new shapes yet).
+- [x] **Step 4:** `cargo test -p rusticle-core` → PASS. Commit `core: layer-based Profile, config v2, v1 migration`.
 
 ### Task 3: Renderer for layers, new shapes and glow
 
@@ -88,7 +88,7 @@
 - Draw order (keeps v1 pixels): image layers → glows (blurred fill of each glowing layer, layer colour, ×strength) → all outlines in layer order → all fills in layer order. The odd-thickness half-pixel shift applies when the **first** cross layer's scaled thickness is odd (v1 rule).
 - Glow: alpha mask of the layer's fill → 3-pass box blur with radius `round(glow.radius × scale)` → tinted; bitmap half-size grows by that radius.
 
-- [ ] **Step 1: Tests (fail first)**
+- [x] **Step 1: Tests (fail first)**
   - `render::tests::empty_profile_renders_blank` — no layers → `Ok`, 4×4, all zero.
   - `…ring_segments_leave_gaps` — 4-segment ring: pixel at angle 0° on the radius is transparent, at 45° opaque (segments centred on diagonals).
   - `…diagonal_rotation_moves_arms` — Diagonal cross: pixel at (+r,0) clear, at (+r·0.707,+r·0.707) opaque.
@@ -97,8 +97,8 @@
   - `…worst_case_glow_is_bounded` — 8 glowing rings, radius 24, scale 4.0: `Ok`, side ≤ 2048; timing < 30 ms under `#[cfg_attr(debug_assertions, ignore)]`.
   - `migrate::tests::every_old_preset_renders_identically` — for each of today's 12 presets at 1.0/1.25/2.0: `render_v1(v1) == render(profile_from_v1(v1))`.
   - `migrate::tests::users_real_config_renders_identically` — every profile of the fixture: `render_v1 == render` at 1.0 and 1.5.
-- [ ] **Step 2:** Implement. Run `cargo test -p rusticle-core` → all PASS; `cargo test --release -p rusticle-core -- --ignored worst_case` → PASS.
-- [ ] **Step 3:** Commit `core: render layers, new shapes and glow`.
+- [x] **Step 2:** Implement. Run `cargo test -p rusticle-core` → all PASS; `cargo test --release -p rusticle-core -- --ignored worst_case` → PASS.
+- [x] **Step 3:** Commit `core: render layers, new shapes and glow`.
 
 ### Task 4: Share codes v2
 
@@ -107,9 +107,9 @@
 **Interfaces:**
 - Produces: `encode(&Profile) -> Encoded` now emits `RUS2-` (wire v2 = a frozen copy of the layer model, image layers stripped and `image_omitted` set); `decode(code) -> Result<Profile, ShareCodeError>` accepts `RUS2-` and `RUS1-` (RUS1 → `ProfileV1` → `profile_from_v1`, `saved = false`). Same size limits as today.
 
-- [ ] **Step 1: Tests** — `round_trip_v2_every_shape`; `old_rus1_codes_still_import` (use 3 codes produced by today's `encode` on presets, pasted as string literals before changing the encoder); `image_layer_is_dropped_and_flagged`; existing `damaged`/`too_long`/zip-bomb tests keep passing.
-- [ ] **Step 2:** Implement; `cargo test -p rusticle-core sharecode` → PASS.
-- [ ] **Step 3:** Commit `core: share codes v2 (RUS2), RUS1 still imports`.
+- [x] **Step 1: Tests** — `round_trip_v2_every_shape`; `old_rus1_codes_still_import` (use 3 codes produced by today's `encode` on presets, pasted as string literals before changing the encoder); `image_layer_is_dropped_and_flagged`; existing `damaged`/`too_long`/zip-bomb tests keep passing.
+- [x] **Step 2:** Implement; `cargo test -p rusticle-core sharecode` → PASS.
+- [x] **Step 3:** Commit `core: share codes v2 (RUS2), RUS1 still imports`.
 
 **Stage A checkpoint:** run the four Global Constraints commands; the old settings UI and overlay must still compile — adapt `crates/app` minimally (`profile.image` → `profile.image_layer()`; designer/simple pages may be stubbed to the layer list since they are replaced in Stage C). Manual check on the PC: start the overlay with the real config → `config.v1.bak.toml` appears, crosshair looks the same, weapon slots still switch. **Stop for the user's OK.**
 

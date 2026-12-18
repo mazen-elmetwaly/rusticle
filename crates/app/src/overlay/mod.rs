@@ -53,6 +53,14 @@ pub fn run(_instance: instance::InstanceGuard) -> anyhow::Result<()> {
             startup_problem = Some(reason);
             config
         }
+        Loaded::Migrated(config) => {
+            log::info!(
+                "config upgraded to version {}; the old file is kept as {}",
+                config.version,
+                config_file::BACKUP_V1_FILE
+            );
+            config
+        }
         loaded => loaded.into_config(),
     };
 
