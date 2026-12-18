@@ -1,22 +1,25 @@
-//! Share codes (PLAN.md §4.2): `RUS1-` + base64url(deflate(postcard(profile))).
+//! Share codes (PLAN.md §4.2): `RUS2-` + base64url(zlib(postcard(profile))).
 //!
-//! The payload is a frozen "wire v1" copy of the profile, separate from the
+//! The payload is a frozen "wire" copy of the profile, separate from the
 //! TOML model, so adding config fields later never breaks old codes. Custom
-//! PNGs are not included: only the shape settings travel.
+//! PNGs are not included: only the shapes travel. Version-1 codes (`RUS1-`,
+//! the fixed-slot model of v0.1.0) still import and are converted to layers.
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde::{Deserialize, Serialize};
 
-use crate::config::{Color, ConfigError, Profile};
-use crate::layers::Shape;
+use crate::config::{Arms, Color, ConfigError, Outline, Profile};
+use crate::layers::{CrossShape, Glow, Layer, RingShape, Rotation, Shape, Tip};
 use crate::legacy::migrate::profile_from_v1;
 use crate::legacy::model::{
     ArmsV1, CircleV1, CrossV1, DotV1, ImageV1, OutlineV1, ProfileV1, SquareV1,
 };
 
-/// Prefix of every version-1 code.
-pub const PREFIX: &str = "RUS1-";
+/// Prefix of every code this version writes.
+pub const PREFIX: &str = "RUS2-";
+/// Prefix of v0.1.0 codes, still accepted.
+pub const PREFIX_V1: &str = "RUS1-";
 /// Longest accepted code (after removing whitespace). Real codes are < 200.
 const MAX_CODE_CHARS: usize = 1024;
 /// Largest accepted inflated payload; stops "zip bomb" codes.
@@ -44,12 +47,13 @@ pub enum ShareCodeError {
     Invalid(String),
 }
 
-/// Exports a profile as a share code.
+/// Exports a profile as a share code. Image layers are left out.
 pub fn encode(profile: &Profile) -> Encoded {
-    let wire = WireProfile::from(&to_v1(profile));
+    let wire = WireProfile::from(profile);
     // Serializing plain structs, strings and numbers into a Vec cannot fail.
     let bytes = postcard::to_allocvec(&wire).unwrap_or_default();
-    let packed = miniz_oxide::deflate::compress_to_vec(&bytes, 10);
+    // zlib framing: its Adler-32 checksum catches mistyped characters.
+    let packed = miniz_oxide::deflate::compress_to_vec_zlib(&bytes, 10);
     Encoded {
         code: format!("{PREFIX}{}", URL_SAFE_NO_PAD.encode(packed)),
         image_omitted: profile.image_layer().is_some(),
@@ -61,26 +65,32 @@ pub fn encode(profile: &Profile) -> Encoded {
 /// an existing profile.
 pub fn decode(code: &str) -> Result<Profile, ShareCodeError> {
     let compact: String = code.chars().filter(|c| !c.is_whitespace()).collect();
-    let body = compact
-        .strip_prefix(PREFIX)
-        .ok_or(ShareCodeError::NotACode)?;
+    let (body, v1) = match (
+        compact.strip_prefix(PREFIX),
+        compact.strip_prefix(PREFIX_V1),
+    ) {
+        (Some(body), _) => (body, false),
+        (None, Some(body)) => (body, true),
+        (None, None) => return Err(ShareCodeError::NotACode),
+    };
     if compact.len() > MAX_CODE_CHARS {
         return Err(ShareCodeError::TooLong);
     }
     let packed = URL_SAFE_NO_PAD
         .decode(body)
         .map_err(|_| ShareCodeError::Damaged)?;
-    let bytes = miniz_oxide::inflate::decompress_to_vec_with_limit(&packed, MAX_PAYLOAD)
-        .map_err(|_| ShareCodeError::Damaged)?;
-    let (wire, rest): (WireProfile, &[u8]) =
-        postcard::take_from_bytes(&bytes).map_err(|_| ShareCodeError::Damaged)?;
-    if !rest.is_empty() {
-        return Err(ShareCodeError::Damaged);
+    let bytes = if v1 {
+        miniz_oxide::inflate::decompress_to_vec_with_limit(&packed, MAX_PAYLOAD)
+    } else {
+        miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(&packed, MAX_PAYLOAD)
     }
-    let mut profile = Profile {
-        saved: false,
-        ..profile_from_v1(&ProfileV1::from(wire))
+    .map_err(|_| ShareCodeError::Damaged)?;
+    let mut profile = if v1 {
+        profile_from_v1(&ProfileV1::from(take::<WireProfileV1>(&bytes)?))
+    } else {
+        Profile::from(take::<WireProfile>(&bytes)?)
     };
+    profile.saved = false;
     profile.name = profile.name.trim().to_owned();
     if profile.name.is_empty() {
         profile.name = IMPORTED_NAME.to_owned();
@@ -92,7 +102,208 @@ pub fn decode(code: &str) -> Result<Profile, ShareCodeError> {
     Ok(profile)
 }
 
-// ---- wire format v1: frozen, field order matters (postcard is positional) ----
+/// Reads one postcard value that must fill `bytes` exactly.
+fn take<'a, T: Deserialize<'a>>(bytes: &'a [u8]) -> Result<T, ShareCodeError> {
+    match postcard::take_from_bytes(bytes) {
+        Ok((value, [])) => Ok(value),
+        _ => Err(ShareCodeError::Damaged),
+    }
+}
+
+// ---- wire format v2: frozen, field order matters (postcard is positional) ----
+
+#[derive(Serialize, Deserialize)]
+struct WireProfile {
+    name: String,
+    offset: [i32; 2],
+    antialias: bool,
+    layers: Vec<WireLayer>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct WireLayer {
+    color: [u8; 4],
+    opacity: f32,
+    outline: WireOutline,
+    /// enabled, radius, strength
+    glow: (bool, u32, f32),
+    /// 0 = none, 1 = 45°
+    rotation: u8,
+    shape: WireShape,
+}
+
+/// Variant order is part of the format: only ever append.
+#[derive(Serialize, Deserialize)]
+enum WireShape {
+    /// length, thickness, gap; arms top, bottom, left, right; tip 0 flat,
+    /// 1 arrow in, 2 arrow out
+    Cross([u32; 3], [bool; 4], u8),
+    Dot(u32),
+    /// radius, thickness, segment gap; segments
+    Ring([u32; 3], u8),
+    /// size, thickness
+    Square([u32; 2]),
+    /// size, length, thickness
+    Brackets([u32; 3]),
+    /// distance, size, thickness
+    Chevrons([u32; 3]),
+    /// distance, length, width
+    Arrows([u32; 3]),
+}
+
+impl WireShape {
+    fn from_shape(s: &Shape) -> Option<Self> {
+        Some(match s {
+            Shape::Cross(c) => Self::Cross(
+                [c.length, c.thickness, c.gap],
+                [c.arms.top, c.arms.bottom, c.arms.left, c.arms.right],
+                match c.tip {
+                    Tip::Flat => 0,
+                    Tip::ArrowIn => 1,
+                    Tip::ArrowOut => 2,
+                },
+            ),
+            Shape::Dot { radius } => Self::Dot(*radius),
+            Shape::Ring(r) => Self::Ring([r.radius, r.thickness, r.segment_gap], r.segments),
+            Shape::Square { size, thickness } => Self::Square([*size, *thickness]),
+            Shape::Brackets {
+                size,
+                length,
+                thickness,
+            } => Self::Brackets([*size, *length, *thickness]),
+            Shape::Chevrons {
+                distance,
+                size,
+                thickness,
+            } => Self::Chevrons([*distance, *size, *thickness]),
+            Shape::Arrows {
+                distance,
+                length,
+                width,
+            } => Self::Arrows([*distance, *length, *width]),
+            // The PNG never travels (PLAN.md §4.2).
+            Shape::Image { .. } => return None,
+        })
+    }
+
+    fn into_shape(self) -> Shape {
+        match self {
+            Self::Cross([length, thickness, gap], [top, bottom, left, right], tip) => {
+                Shape::Cross(CrossShape {
+                    length,
+                    thickness,
+                    gap,
+                    arms: Arms {
+                        top,
+                        bottom,
+                        left,
+                        right,
+                    },
+                    tip: match tip {
+                        1 => Tip::ArrowIn,
+                        2 => Tip::ArrowOut,
+                        _ => Tip::Flat,
+                    },
+                })
+            }
+            Self::Dot(radius) => Shape::Dot { radius },
+            Self::Ring([radius, thickness, segment_gap], segments) => Shape::Ring(RingShape {
+                radius,
+                thickness,
+                segments,
+                segment_gap,
+            }),
+            Self::Square([size, thickness]) => Shape::Square { size, thickness },
+            Self::Brackets([size, length, thickness]) => Shape::Brackets {
+                size,
+                length,
+                thickness,
+            },
+            Self::Chevrons([distance, size, thickness]) => Shape::Chevrons {
+                distance,
+                size,
+                thickness,
+            },
+            Self::Arrows([distance, length, width]) => Shape::Arrows {
+                distance,
+                length,
+                width,
+            },
+        }
+    }
+}
+
+impl From<&Profile> for WireProfile {
+    fn from(p: &Profile) -> Self {
+        Self {
+            name: p.name.clone(),
+            offset: p.offset,
+            antialias: p.antialias,
+            layers: p
+                .layers
+                .iter()
+                .filter_map(|l| {
+                    Some(WireLayer {
+                        shape: WireShape::from_shape(&l.shape)?,
+                        color: rgba(l.color),
+                        opacity: l.opacity,
+                        outline: wire_outline(&l.outline),
+                        glow: (l.glow.enabled, l.glow.radius, l.glow.strength),
+                        rotation: match l.rotation {
+                            Rotation::None => 0,
+                            Rotation::Diagonal => 1,
+                        },
+                    })
+                })
+                .collect(),
+        }
+    }
+}
+
+impl From<WireProfile> for Profile {
+    fn from(w: WireProfile) -> Self {
+        Self {
+            name: w.name,
+            offset: w.offset,
+            antialias: w.antialias,
+            saved: false,
+            layers: w
+                .layers
+                .into_iter()
+                .map(|l| Layer {
+                    color: color(l.color),
+                    opacity: l.opacity,
+                    outline: Outline {
+                        enabled: l.outline.enabled,
+                        thickness: l.outline.thickness,
+                        color: color(l.outline.color),
+                    },
+                    glow: Glow {
+                        enabled: l.glow.0,
+                        radius: l.glow.1,
+                        strength: l.glow.2,
+                    },
+                    rotation: if l.rotation == 1 {
+                        Rotation::Diagonal
+                    } else {
+                        Rotation::None
+                    },
+                    shape: l.shape.into_shape(),
+                })
+                .collect(),
+        }
+    }
+}
+
+fn wire_outline(o: &Outline) -> WireOutline {
+    WireOutline {
+        enabled: o.enabled,
+        thickness: o.thickness,
+        color: rgba(o.color),
+    }
+}
+
+// ---- wire format v1 (RUS1, read only): frozen, field order matters ----
 
 #[derive(Serialize, Deserialize)]
 struct WireOutline {
@@ -110,7 +321,7 @@ struct WireStyle {
 }
 
 #[derive(Serialize, Deserialize)]
-struct WireProfile {
+struct WireProfileV1 {
     name: String,
     offset: [i32; 2],
     antialias: bool,
@@ -153,7 +364,7 @@ fn outline(w: &WireOutline) -> OutlineV1 {
     }
 }
 
-impl From<&ProfileV1> for WireProfile {
+impl From<&ProfileV1> for WireProfileV1 {
     fn from(p: &ProfileV1) -> Self {
         let (c, d, ci, s) = (&p.cross, &p.dot, &p.circle, &p.square);
         Self {
@@ -181,8 +392,8 @@ impl From<&ProfileV1> for WireProfile {
     }
 }
 
-impl From<WireProfile> for ProfileV1 {
-    fn from(w: WireProfile) -> Self {
+impl From<WireProfileV1> for ProfileV1 {
+    fn from(w: WireProfileV1) -> Self {
         let (cs, [length, thickness, gap], [top, bottom, left, right]) = w.cross;
         let (ds, radius) = w.dot;
         let (cis, [c_radius, c_thickness]) = w.circle;
@@ -233,74 +444,6 @@ impl From<WireProfile> for ProfileV1 {
             image: ImageV1::default(),
         }
     }
-}
-
-/// Interim (until share codes v2): the first dot, cross, full ring and
-/// square layer of `p` as v1 slots. Other shapes are not exported yet.
-fn to_v1(p: &Profile) -> ProfileV1 {
-    let mut v1 = ProfileV1 {
-        name: p.name.clone(),
-        offset: p.offset,
-        antialias: p.antialias,
-        ..ProfileV1::default()
-    };
-    for l in &p.layers {
-        let o = OutlineV1 {
-            enabled: l.outline.enabled,
-            thickness: l.outline.thickness,
-            color: l.outline.color,
-        };
-        match &l.shape {
-            Shape::Cross(c) if !v1.cross.enabled => {
-                v1.cross = CrossV1 {
-                    enabled: true,
-                    length: c.length,
-                    thickness: c.thickness,
-                    gap: c.gap,
-                    arms: ArmsV1 {
-                        top: c.arms.top,
-                        bottom: c.arms.bottom,
-                        left: c.arms.left,
-                        right: c.arms.right,
-                    },
-                    color: l.color,
-                    opacity: l.opacity,
-                    outline: o,
-                };
-            }
-            Shape::Dot { radius } if !v1.dot.enabled => {
-                v1.dot = DotV1 {
-                    enabled: true,
-                    radius: *radius,
-                    color: l.color,
-                    opacity: l.opacity,
-                    outline: o,
-                };
-            }
-            Shape::Ring(r) if !v1.circle.enabled => {
-                v1.circle = CircleV1 {
-                    enabled: true,
-                    radius: r.radius,
-                    thickness: r.thickness,
-                    color: l.color,
-                    opacity: l.opacity,
-                    outline: o,
-                };
-            }
-            Shape::Square { size, thickness } if !v1.square.enabled => {
-                v1.square = SquareV1 {
-                    enabled: true,
-                    size: *size,
-                    thickness: *thickness,
-                    color: l.color,
-                    opacity: l.opacity,
-                    outline: o,
-                };
-            }
-            _ => {}
-        }
-    }
-    v1
 }
 
 #[cfg(test)]
@@ -405,7 +548,7 @@ mod tests {
     fn wrong_prefix_is_rejected() {
         assert_eq!(decode(""), Err(ShareCodeError::NotACode));
         assert_eq!(decode("hello"), Err(ShareCodeError::NotACode));
-        assert_eq!(decode("RUS2-AAAA"), Err(ShareCodeError::NotACode));
+        assert_eq!(decode("RUS3-AAAA"), Err(ShareCodeError::NotACode));
     }
 
     #[test]
@@ -445,5 +588,174 @@ mod tests {
         let mut p = presets::all()[0].profile.clone();
         p.name = "   ".into();
         assert_eq!(decode(&encode(&p).code).expect("decodes").name, "Imported");
+    }
+
+    // ---- version 2 ----
+
+    use crate::config::Outline;
+    use crate::layers::{CrossShape, Glow, RingShape, Rotation, Shape, Tip};
+
+    /// One layer of every shape but Image, with non-default looks.
+    fn every_shape() -> Profile {
+        let shapes = [
+            Shape::Cross(CrossShape {
+                length: 7,
+                thickness: 3,
+                gap: 2,
+                arms: crate::config::Arms {
+                    left: false,
+                    ..Default::default()
+                },
+                tip: Tip::ArrowOut,
+            }),
+            Shape::Dot { radius: 3 },
+            Shape::Ring(RingShape {
+                radius: 14,
+                thickness: 2,
+                segments: 6,
+                segment_gap: 5,
+            }),
+            Shape::Square {
+                size: 20,
+                thickness: 2,
+            },
+            Shape::Brackets {
+                size: 26,
+                length: 6,
+                thickness: 2,
+            },
+            Shape::Chevrons {
+                distance: 9,
+                size: 4,
+                thickness: 2,
+            },
+            Shape::Arrows {
+                distance: 16,
+                length: 7,
+                width: 6,
+            },
+        ];
+        Profile {
+            name: "Every Shape".into(),
+            offset: [-5, 9],
+            antialias: false,
+            saved: false,
+            layers: shapes
+                .into_iter()
+                .enumerate()
+                .map(|(i, shape)| Layer {
+                    shape,
+                    color: Color {
+                        r: 10 * i as u8,
+                        g: 200,
+                        b: 3,
+                        a: 250,
+                    },
+                    opacity: 0.75,
+                    outline: Outline {
+                        enabled: i % 2 == 0,
+                        thickness: 2,
+                        color: Color::rgb(1, 2, 3),
+                    },
+                    glow: Glow {
+                        enabled: i % 3 == 0,
+                        radius: 9,
+                        strength: 0.5,
+                    },
+                    rotation: if i % 2 == 1 {
+                        Rotation::Diagonal
+                    } else {
+                        Rotation::None
+                    },
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn round_trip_v2_every_shape() {
+        let p = every_shape();
+        let encoded = encode(&p);
+        assert!(encoded.code.starts_with("RUS2-"), "{}", encoded.code);
+        assert!(!encoded.image_omitted);
+        assert!(encoded.code.len() < 400, "{}", encoded.code.len());
+        assert_eq!(decode(&encoded.code), Ok(p));
+    }
+
+    #[test]
+    fn decoded_codes_are_never_saved() {
+        let mut p = every_shape();
+        p.saved = true;
+        let back = decode(&encode(&p).code).unwrap_or_else(|e| panic!("{e}"));
+        assert!(!back.saved);
+    }
+
+    /// Codes written by v0.1.0 (RUS1, fixed slots) for three presets with
+    /// offset [3, -2] and the cross at 50 % opacity.
+    const OLD_CODES: [(&str, &str); 3] = [
+        (
+            "locked_on",
+            "RUS1-XchBCoAgFIThmYogiOgIrbpGFwg8hLoS9AoeyRs-FV2Is5r_O_6gnTWP8vtKQkQAfOUBsi0X65rGrnOfRHpHuJkB",
+        ),
+        (
+            "t_shape",
+            "RUS1-TcjLDYAgAAPQFqImnpzCmzM4hC7AgYQjIzASG5ZPSKCHpn3H_3zBRb9bUoIAvGRtbcaCbXZNQw1UM_9J5HuFiwU",
+        ),
+        (
+            "square",
+            "RUS1-TYuxCQAhFEOTO7C46qZwDYdwAgsHULB3JDeMX1AwgZA8iIulpZrdSw4vAQikpQwsWTOjb_pA0rW_czvg5wQ",
+        ),
+    ];
+
+    #[test]
+    fn old_rus1_codes_still_import() {
+        for (id, code) in OLD_CODES {
+            let (_, mut v1) = crate::legacy::presets_v1::all()
+                .into_iter()
+                .find(|(i, _)| *i == id)
+                .unwrap_or_else(|| panic!("{id}"));
+            v1.offset = [3, -2];
+            v1.cross.opacity = 0.5;
+            let want = Profile {
+                saved: false,
+                ..crate::legacy::migrate::profile_from_v1(&v1)
+            };
+            assert_eq!(decode(code), Ok(want), "{id}");
+        }
+    }
+
+    #[test]
+    fn image_layer_is_dropped_and_flagged() {
+        let mut p = every_shape();
+        p.layers.insert(
+            2,
+            Layer {
+                shape: Shape::Image {
+                    path: "C:\\Users\\me\\secret.png".into(),
+                    scale: 2.0,
+                },
+                ..Layer::default()
+            },
+        );
+        let encoded = encode(&p);
+        assert!(encoded.code.starts_with("RUS2-"));
+        assert!(encoded.image_omitted);
+        let back = decode(&encoded.code).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(back, every_shape());
+    }
+
+    #[test]
+    fn every_single_character_change_is_caught() {
+        let code = encode(&every_shape()).code;
+        let body = PREFIX.len();
+        for i in body..code.len() {
+            let mut bytes = code.clone().into_bytes();
+            bytes[i] = if bytes[i] == b'A' { b'B' } else { b'A' };
+            let changed = String::from_utf8(bytes).unwrap_or_else(|e| panic!("{e}"));
+            assert!(
+                decode(&changed).is_err(),
+                "char {i} changed but still decodes"
+            );
+        }
     }
 }

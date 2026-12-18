@@ -180,7 +180,7 @@ fn share(app: &mut SettingsApp, ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
         ui.add(
             egui::TextEdit::singleline(&mut app.profiles.import)
-                .hint_text("RUS1-…")
+                .hint_text("RUS2-…")
                 .desired_width(360.0),
         );
         if ui
