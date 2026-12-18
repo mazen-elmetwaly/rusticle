@@ -321,8 +321,7 @@ impl SettingsApp {
             Ok(name) => {
                 self.previews.forget_image(&name);
                 if let Some(p) = self.config.profiles.get_mut(index) {
-                    p.image.path = name.clone();
-                    p.image.enabled = true;
+                    designer::set_image(p, &name);
                 }
                 self.info(format!("Image copied to images\\{name}"));
             }
@@ -421,7 +420,11 @@ impl eframe::App for SettingsApp {
         if let Some(radius) = self.shots.take_edit()
             && let Some(p) = self.config.profiles.get_mut(self.selected)
         {
-            p.dot.radius = radius;
+            for l in &mut p.layers {
+                if let rusticle_core::layers::Shape::Dot { radius: r } = &mut l.shape {
+                    *r = radius;
+                }
+            }
         }
         self.finish_picker();
         self.clamp_selection();

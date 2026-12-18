@@ -5,8 +5,11 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 
-/// Current `version` field. Files with a newer version are rejected.
-pub const CONFIG_VERSION: u32 = 1;
+use crate::layers::{Layer, MAX_GLOW_RADIUS, MAX_LAYERS, MAX_RING_SEGMENTS, Shape};
+
+/// Current `version` field. Version 1 files are migrated by
+/// `Config::load_any`; newer versions are rejected.
+pub const CONFIG_VERSION: u32 = 2;
 /// Pseudo-profile name that hides the crosshair (used in key bindings).
 pub const HIDDEN_PROFILE: &str = "__hidden__";
 
@@ -138,124 +141,7 @@ impl Default for Arms {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Cross {
-    pub enabled: bool,
-    pub length: u32,
-    pub thickness: u32,
-    pub gap: u32,
-    pub arms: Arms,
-    pub color: Color,
-    pub opacity: f32,
-    pub outline: Outline,
-}
-
-impl Default for Cross {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            length: 4,
-            thickness: 2,
-            gap: 3,
-            arms: Arms::default(),
-            color: Color::rgb(0x00, 0xFF, 0x00),
-            opacity: 1.0,
-            outline: Outline::default(),
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Dot {
-    pub enabled: bool,
-    pub radius: u32,
-    pub color: Color,
-    pub opacity: f32,
-    pub outline: Outline,
-}
-
-impl Default for Dot {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            radius: 2,
-            color: Color::rgb(0x00, 0xFF, 0x00),
-            opacity: 1.0,
-            outline: Outline::default(),
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Circle {
-    pub enabled: bool,
-    pub radius: u32,
-    pub thickness: u32,
-    pub color: Color,
-    pub opacity: f32,
-    pub outline: Outline,
-}
-
-impl Default for Circle {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            radius: 10,
-            thickness: 1,
-            color: Color::WHITE,
-            opacity: 1.0,
-            outline: Outline::default(),
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Square {
-    pub enabled: bool,
-    pub size: u32,
-    pub thickness: u32,
-    pub color: Color,
-    pub opacity: f32,
-    pub outline: Outline,
-}
-
-impl Default for Square {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            size: 16,
-            thickness: 1,
-            color: Color::rgb(0xB0, 0x26, 0xFF),
-            opacity: 1.0,
-            outline: Outline::default(),
-        }
-    }
-}
-
-/// A custom PNG. `path` is a file name inside `%APPDATA%\Rusticle\images\`
-/// (or an absolute path).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Image {
-    pub enabled: bool,
-    pub path: String,
-    pub scale: f32,
-}
-
-impl Default for Image {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            path: String::new(),
-            scale: 1.0,
-        }
-    }
-}
-
+/// One crosshair: a stack of layers drawn around the screen centre.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Profile {
@@ -263,11 +149,10 @@ pub struct Profile {
     /// X/Y nudge in pixels at 100 % scale.
     pub offset: [i32; 2],
     pub antialias: bool,
-    pub cross: Cross,
-    pub dot: Dot,
-    pub circle: Circle,
-    pub square: Square,
-    pub image: Image,
+    /// Shown under "Saved" in the crosshair library.
+    pub saved: bool,
+    /// Drawn in order (see `render`); at most `layers::MAX_LAYERS`.
+    pub layers: Vec<Layer>,
 }
 
 impl Default for Profile {
@@ -276,12 +161,19 @@ impl Default for Profile {
             name: String::new(),
             offset: [0, 0],
             antialias: true,
-            cross: Cross::default(),
-            dot: Dot::default(),
-            circle: Circle::default(),
-            square: Square::default(),
-            image: Image::default(),
+            saved: false,
+            layers: Vec::new(),
         }
+    }
+}
+
+impl Profile {
+    /// The first image layer's `(path, scale)`, if any.
+    pub fn image_layer(&self) -> Option<(&str, f32)> {
+        self.layers.iter().find_map(|l| match &l.shape {
+            Shape::Image { path, scale } => Some((path.as_str(), *scale)),
+            _ => None,
+        })
     }
 }
 
@@ -375,7 +267,7 @@ pub enum ConfigError {
     Parse(#[from] toml::de::Error),
     #[error("could not write config: {0}")]
     Serialize(#[from] toml::ser::Error),
-    #[error("config version {found} is not supported (this build supports 1..={supported})")]
+    #[error("config version {found} is not supported (this build reads 1..={supported})")]
     UnsupportedVersion { found: u32, supported: u32 },
     #[error("invalid config: {0}")]
     Invalid(String),
@@ -392,8 +284,46 @@ pub const MAX_OFFSET: i32 = 4000;
 /// Allowed custom image scale.
 pub const IMAGE_SCALE_RANGE: std::ops::RangeInclusive<f32> = 0.05..=8.0;
 
+/// A config read by `Config::load_any`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LoadedConfig {
+    pub config: Config,
+    /// `Some(old)` when the file was an older version and has been converted.
+    pub migrated_from: Option<u32>,
+}
+
 impl Config {
-    /// Parses and validates a config file's text.
+    /// Reads a config file of any supported version: version 1 is converted
+    /// to the layer model, version 2 is read as is. Validated either way.
+    pub fn load_any(text: &str) -> Result<LoadedConfig, ConfigError> {
+        #[derive(Deserialize)]
+        struct Version {
+            #[serde(default = "current_version")]
+            version: u32,
+        }
+        fn current_version() -> u32 {
+            CONFIG_VERSION
+        }
+
+        match toml::from_str::<Version>(text)?.version {
+            1 => {
+                let v1: crate::legacy::model::ConfigV1 = toml::from_str(text)?;
+                let config = crate::legacy::migrate::config_from_v1(v1);
+                config.validate()?;
+                Ok(LoadedConfig {
+                    config,
+                    migrated_from: Some(1),
+                })
+            }
+            _ => Ok(LoadedConfig {
+                config: Self::from_toml(text)?,
+                migrated_from: None,
+            }),
+        }
+    }
+
+    /// Parses and validates a current-version config file's text. Older
+    /// versions are refused here: use `load_any` to read them.
     pub fn from_toml(text: &str) -> Result<Self, ConfigError> {
         let config: Self = toml::from_str(text)?;
         config.validate()?;
@@ -407,7 +337,7 @@ impl Config {
 
     /// Checks ranges, unique names and that every profile reference exists.
     pub fn validate(&self) -> Result<(), ConfigError> {
-        if self.version == 0 || self.version > CONFIG_VERSION {
+        if self.version != CONFIG_VERSION {
             return Err(ConfigError::UnsupportedVersion {
                 found: self.version,
                 supported: CONFIG_VERSION,
@@ -510,40 +440,89 @@ fn validate_profile(p: &Profile) -> Result<(), String> {
         return Err(format!("offset must be within ±{MAX_OFFSET}"));
     }
 
-    let c = &p.cross;
-    range("cross.length", c.length, 0, MAX_SIZE)?;
-    range("cross.gap", c.gap, 0, MAX_SIZE)?;
-    range("cross.thickness", c.thickness, 1, MAX_THICKNESS)?;
-    opacity("cross.opacity", c.opacity)?;
-    outline("cross", &c.outline)?;
-
-    let d = &p.dot;
-    range("dot.radius", d.radius, 1, MAX_SIZE)?;
-    opacity("dot.opacity", d.opacity)?;
-    outline("dot", &d.outline)?;
-
-    let ci = &p.circle;
-    range("circle.radius", ci.radius, 1, MAX_SIZE)?;
-    range("circle.thickness", ci.thickness, 1, MAX_THICKNESS)?;
-    opacity("circle.opacity", ci.opacity)?;
-    outline("circle", &ci.outline)?;
-
-    let s = &p.square;
-    range("square.size", s.size, 2, MAX_SIZE * 2)?;
-    range("square.thickness", s.thickness, 1, MAX_THICKNESS)?;
-    opacity("square.opacity", s.opacity)?;
-    outline("square", &s.outline)?;
-
-    if !(p.image.scale.is_finite() && IMAGE_SCALE_RANGE.contains(&p.image.scale)) {
+    if p.layers.len() > MAX_LAYERS {
         return Err(format!(
-            "image.scale must be {}..={} (got {})",
-            IMAGE_SCALE_RANGE.start(),
-            IMAGE_SCALE_RANGE.end(),
-            p.image.scale
+            "has {} layers, at most {MAX_LAYERS} are allowed",
+            p.layers.len()
         ));
     }
-    if p.image.enabled && p.image.path.trim().is_empty() {
-        return Err("image.path must be set when the image is enabled".into());
+    for (i, layer) in p.layers.iter().enumerate() {
+        validate_layer(layer).map_err(|e| format!("layer {}: {e}", i + 1))?;
+    }
+    Ok(())
+}
+
+fn validate_layer(l: &Layer) -> Result<(), String> {
+    opacity("opacity", l.opacity)?;
+    range("outline.thickness", l.outline.thickness, 0, MAX_OUTLINE)?;
+    range("glow.radius", l.glow.radius, 0, MAX_GLOW_RADIUS)?;
+    if !(l.glow.strength.is_finite() && (0.0..=1.0).contains(&l.glow.strength)) {
+        return Err(format!(
+            "glow.strength must be 0.0..=1.0 (got {})",
+            l.glow.strength
+        ));
+    }
+    match &l.shape {
+        Shape::Cross(c) => {
+            range("cross.length", c.length, 0, MAX_SIZE)?;
+            range("cross.gap", c.gap, 0, MAX_SIZE)?;
+            range("cross.thickness", c.thickness, 1, MAX_THICKNESS)?;
+        }
+        Shape::Dot { radius } => range("dot.radius", *radius, 1, MAX_SIZE)?,
+        Shape::Ring(r) => {
+            range("ring.radius", r.radius, 1, MAX_SIZE)?;
+            range("ring.thickness", r.thickness, 1, MAX_THICKNESS)?;
+            range(
+                "ring.segments",
+                u32::from(r.segments),
+                0,
+                u32::from(MAX_RING_SEGMENTS),
+            )?;
+            range("ring.segment_gap", r.segment_gap, 0, MAX_SIZE)?;
+        }
+        Shape::Square { size, thickness } => {
+            range("square.size", *size, 2, MAX_SIZE * 2)?;
+            range("square.thickness", *thickness, 1, MAX_THICKNESS)?;
+        }
+        Shape::Brackets {
+            size,
+            length,
+            thickness,
+        } => {
+            range("brackets.size", *size, 2, MAX_SIZE * 2)?;
+            range("brackets.length", *length, 1, MAX_SIZE)?;
+            range("brackets.thickness", *thickness, 1, MAX_THICKNESS)?;
+        }
+        Shape::Chevrons {
+            distance,
+            size,
+            thickness,
+        } => {
+            range("chevrons.distance", *distance, 0, MAX_SIZE)?;
+            range("chevrons.size", *size, 1, MAX_SIZE)?;
+            range("chevrons.thickness", *thickness, 1, MAX_THICKNESS)?;
+        }
+        Shape::Arrows {
+            distance,
+            length,
+            width,
+        } => {
+            range("arrows.distance", *distance, 0, MAX_SIZE)?;
+            range("arrows.length", *length, 1, MAX_SIZE)?;
+            range("arrows.width", *width, 1, MAX_SIZE)?;
+        }
+        Shape::Image { path, scale } => {
+            if !(scale.is_finite() && IMAGE_SCALE_RANGE.contains(scale)) {
+                return Err(format!(
+                    "image.scale must be {}..={} (got {scale})",
+                    IMAGE_SCALE_RANGE.start(),
+                    IMAGE_SCALE_RANGE.end(),
+                ));
+            }
+            if path.trim().is_empty() {
+                return Err("image.path must be set".into());
+            }
+        }
     }
     Ok(())
 }
@@ -562,15 +541,6 @@ fn opacity(field: &str, value: f32) -> Result<(), String> {
     } else {
         Err(format!("{field} must be 0.0..=1.0 (got {value})"))
     }
-}
-
-fn outline(shape: &str, o: &Outline) -> Result<(), String> {
-    range(
-        &format!("{shape}.outline.thickness"),
-        o.thickness,
-        0,
-        MAX_OUTLINE,
-    )
 }
 
 #[cfg(test)]
@@ -678,12 +648,12 @@ antialias = true
   radius = 1
   color = "#00FF00FF"
 "##;
-        let config = Config::from_toml(text).expect("example should parse");
+        let config = Config::load_any(text).expect("example should parse").config;
         assert_eq!(config.profiles.len(), 1);
         let p = &config.profiles[0];
-        assert!(p.cross.enabled && p.dot.enabled);
-        assert!(!p.circle.enabled, "missing shapes default to disabled");
-        assert_eq!(p.cross.gap, 3);
+        assert_eq!(p.layers.len(), 2, "missing shapes default to disabled");
+        assert!(matches!(&p.layers[0].shape, Shape::Cross(c) if c.gap == 3));
+        assert!(matches!(p.layers[1].shape, Shape::Dot { radius: 1 }));
         assert_eq!(config.game_rules[0].bindings[1].profile, HIDDEN_PROFILE);
         assert_eq!(config.aim_action.mode, AimMode::Hold);
     }
@@ -705,7 +675,7 @@ antialias = true
 
     #[test]
     fn missing_fields_fall_back_to_defaults() {
-        let config = Config::from_toml("version = 1").expect("minimal file");
+        let config = Config::from_toml("version = 2").expect("minimal file");
         assert_eq!(config, Config::default());
     }
 
@@ -720,8 +690,8 @@ antialias = true
     #[test]
     fn newer_version_is_rejected() {
         assert!(matches!(
-            Config::from_toml("version = 2"),
-            Err(ConfigError::UnsupportedVersion { found: 2, .. })
+            Config::from_toml("version = 3"),
+            Err(ConfigError::UnsupportedVersion { found: 3, .. })
         ));
     }
 
@@ -756,17 +726,111 @@ antialias = true
 
     #[test]
     fn out_of_range_values_are_rejected() {
-        let mut config = Config::default();
-        config.profiles[0].cross.thickness = 0;
+        use crate::layers::CrossShape;
+        let config = one_dot_config(vec![Layer {
+            shape: Shape::Cross(CrossShape {
+                thickness: 0,
+                ..CrossShape::default()
+            }),
+            ..Layer::default()
+        }]);
         assert!(invalid_msg(config.validate()).contains("cross.thickness"));
 
-        let mut config = Config::default();
-        config.profiles[0].dot.opacity = 1.5;
-        assert!(invalid_msg(config.validate()).contains("dot.opacity"));
+        let config = one_dot_config(vec![Layer {
+            opacity: 1.5,
+            ..dot_layer()
+        }]);
+        assert!(invalid_msg(config.validate()).contains("layer 1: opacity"));
 
-        let mut config = Config::default();
-        config.profiles[0].image.scale = f32::NAN;
+        let config = one_dot_config(vec![Layer {
+            shape: Shape::Image {
+                path: "a.png".into(),
+                scale: f32::NAN,
+            },
+            ..Layer::default()
+        }]);
         assert!(invalid_msg(config.validate()).contains("image.scale"));
+    }
+
+    fn one_dot_config(layers: Vec<crate::layers::Layer>) -> Config {
+        let mut config = Config::default();
+        config.profiles[0].layers = layers;
+        config
+    }
+
+    fn dot_layer() -> crate::layers::Layer {
+        crate::layers::Layer {
+            shape: crate::layers::Shape::Dot { radius: 2 },
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn v2_rejects_more_than_8_layers() {
+        one_dot_config(vec![dot_layer(); 8])
+            .validate()
+            .expect("8 layers are allowed");
+        let config = one_dot_config(vec![dot_layer(); 9]);
+        assert!(invalid_msg(config.validate()).contains("layers"));
+    }
+
+    #[test]
+    fn v2_rejects_ring_segments_over_12() {
+        let ring = |segments| crate::layers::Layer {
+            shape: crate::layers::Shape::Ring(crate::layers::RingShape {
+                radius: 10,
+                thickness: 1,
+                segments,
+                segment_gap: 2,
+            }),
+            ..Default::default()
+        };
+        one_dot_config(vec![ring(12)])
+            .validate()
+            .expect("12 segments are allowed");
+        let config = one_dot_config(vec![ring(13)]);
+        assert!(invalid_msg(config.validate()).contains("segments"));
+    }
+
+    #[test]
+    fn v2_rejects_glow_radius_over_24() {
+        let glow = |radius| crate::layers::Layer {
+            glow: crate::layers::Glow {
+                enabled: true,
+                radius,
+                strength: 0.8,
+            },
+            ..dot_layer()
+        };
+        one_dot_config(vec![glow(24)])
+            .validate()
+            .expect("radius 24 is allowed");
+        let config = one_dot_config(vec![glow(25)]);
+        assert!(invalid_msg(config.validate()).contains("glow.radius"));
+    }
+
+    #[test]
+    fn load_any_v2_is_not_migrated() {
+        let text = Config::default().to_toml().expect("serialize");
+        let loaded = Config::load_any(&text).expect("v2 loads");
+        assert_eq!(loaded.migrated_from, None);
+        assert_eq!(loaded.config, Config::default());
+    }
+
+    #[test]
+    fn load_any_version_3_is_rejected() {
+        assert!(matches!(
+            Config::load_any("version = 3"),
+            Err(ConfigError::UnsupportedVersion { found: 3, .. })
+        ));
+    }
+
+    #[test]
+    fn from_toml_refuses_a_v1_file() {
+        assert!(matches!(
+            Config::from_toml("version = 1"),
+            Err(ConfigError::UnsupportedVersion { found: 1, .. })
+        ));
     }
 
     #[test]

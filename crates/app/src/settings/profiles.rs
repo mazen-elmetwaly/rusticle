@@ -2,7 +2,8 @@
 //! share codes and the built-in preset library.
 
 use eframe::egui;
-use rusticle_core::config::{Dot, Profile};
+use rusticle_core::config::Profile;
+use rusticle_core::layers::Layer;
 use rusticle_core::sharecode;
 
 use super::SettingsApp;
@@ -47,10 +48,7 @@ fn list(app: &mut SettingsApp, ui: &mut egui::Ui) {
     ui.horizontal_wrapped(|ui| {
         if ui.button("New").clicked() {
             let blank = Profile {
-                dot: Dot {
-                    enabled: true,
-                    ..Dot::default()
-                },
+                layers: vec![Layer::default()],
                 ..Profile::default()
             };
             app.selected = app.config.add_profile(blank);

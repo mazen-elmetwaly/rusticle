@@ -2,8 +2,9 @@
 
 use eframe::egui::{self, Slider};
 use rusticle_core::config::{
-    Color, IMAGE_SCALE_RANGE, MAX_OFFSET, MAX_OUTLINE, MAX_SIZE, MAX_THICKNESS, Outline,
+    Color, IMAGE_SCALE_RANGE, MAX_OFFSET, MAX_OUTLINE, MAX_SIZE, MAX_THICKNESS, Outline, Profile,
 };
+use rusticle_core::layers::{CrossShape, Layer, MAX_LAYERS, RingShape, Shape};
 
 use super::SettingsApp;
 use super::preview::{self, Backdrop};
@@ -56,51 +57,63 @@ pub fn show(app: &mut SettingsApp, ui: &mut egui::Ui) {
             });
             ui.add_space(4.0);
 
-            let c = &mut p.cross;
-            section(ui, "Cross", &mut c.enabled, |ui| {
-                ui.add(Slider::new(&mut c.length, 0..=MAX_SIZE).text("Arm length"));
-                ui.add(Slider::new(&mut c.thickness, 1..=MAX_THICKNESS).text("Thickness"));
-                ui.add(Slider::new(&mut c.gap, 0..=MAX_SIZE).text("Gap"));
-                ui.horizontal(|ui| {
-                    ui.label("Arms:");
-                    ui.checkbox(&mut c.arms.top, "Top");
-                    ui.checkbox(&mut c.arms.bottom, "Bottom");
-                    ui.checkbox(&mut c.arms.left, "Left");
-                    ui.checkbox(&mut c.arms.right, "Right");
+            let mut remove = None;
+            let mut move_up = None;
+            let n = p.layers.len();
+            for (i, layer) in p.layers.iter_mut().enumerate() {
+                if matches!(layer.shape, Shape::Image { .. }) {
+                    continue;
+                }
+                ui.push_id(i, |ui| {
+                    egui::CollapsingHeader::new(
+                        egui::RichText::new(format!("{}. {}", i + 1, shape_label(&layer.shape)))
+                            .strong(),
+                    )
+                    .default_open(true)
+                    .show(ui, |ui| {
+                        layer_controls(ui, layer);
+                        ui.horizontal(|ui| {
+                            if ui
+                                .add_enabled(i > 0, egui::Button::new("Move up"))
+                                .clicked()
+                            {
+                                move_up = Some(i);
+                            }
+                            if ui.button("Remove layer").clicked() {
+                                remove = Some(i);
+                            }
+                        });
+                    });
                 });
-                style(ui, &mut c.color, &mut c.opacity, &mut c.outline);
+            }
+            if let Some(i) = remove {
+                p.layers.remove(i);
+            }
+            if let Some(i) = move_up {
+                p.layers.swap(i - 1, i);
+            }
+            ui.horizontal(|ui| {
+                ui.add_enabled_ui(n < MAX_LAYERS, |ui| {
+                    ui.label("Add layer:");
+                    for shape in new_shapes() {
+                        if ui.button(shape_label(&shape)).clicked() {
+                            p.layers.push(Layer {
+                                shape,
+                                ..Layer::default()
+                            });
+                        }
+                    }
+                });
             });
+            ui.add_space(4.0);
 
-            let d = &mut p.dot;
-            section(ui, "Dot", &mut d.enabled, |ui| {
-                ui.add(Slider::new(&mut d.radius, 1..=MAX_SIZE).text("Radius"));
-                style(ui, &mut d.color, &mut d.opacity, &mut d.outline);
-            });
-
-            let ci = &mut p.circle;
-            section(ui, "Circle", &mut ci.enabled, |ui| {
-                ui.add(Slider::new(&mut ci.radius, 1..=MAX_SIZE).text("Radius"));
-                ui.add(Slider::new(&mut ci.thickness, 1..=MAX_THICKNESS).text("Thickness"));
-                style(ui, &mut ci.color, &mut ci.opacity, &mut ci.outline);
-            });
-
-            let s = &mut p.square;
-            section(ui, "Square", &mut s.enabled, |ui| {
-                ui.add(Slider::new(&mut s.size, 2..=MAX_SIZE * 2).text("Size"));
-                ui.add(Slider::new(&mut s.thickness, 1..=MAX_THICKNESS).text("Thickness"));
-                style(ui, &mut s.color, &mut s.opacity, &mut s.outline);
-            });
-
-            let img = &mut p.image;
             let mut choose = false;
-            let has_file = !img.path.trim().is_empty();
+            let image = p
+                .image_layer()
+                .map(|(path, scale)| (path.to_owned(), scale));
             egui::CollapsingHeader::new("Custom image (PNG)")
-                .default_open(img.enabled)
+                .default_open(image.is_some())
                 .show(ui, |ui| {
-                    ui.add_enabled(
-                        has_file,
-                        egui::Checkbox::new(&mut img.enabled, "Show image"),
-                    );
                     ui.horizontal(|ui| {
                         let label = if picking {
                             "Choosing…"
@@ -108,17 +121,28 @@ pub fn show(app: &mut SettingsApp, ui: &mut egui::Ui) {
                             "Choose PNG…"
                         };
                         choose = ui.add_enabled(!picking, egui::Button::new(label)).clicked();
-                        if has_file {
-                            ui.monospace(&img.path);
-                        } else {
-                            ui.weak("No image chosen");
+                        match &image {
+                            Some((path, _)) => {
+                                ui.monospace(path);
+                                if ui.small_button("Remove").clicked() {
+                                    p.layers.retain(|l| !matches!(l.shape, Shape::Image { .. }));
+                                }
+                            }
+                            None => {
+                                ui.weak("No image chosen");
+                            }
                         }
                     });
-                    ui.add(
-                        Slider::new(&mut img.scale, IMAGE_SCALE_RANGE)
-                            .logarithmic(true)
-                            .text("Scale"),
-                    );
+                    for l in &mut p.layers {
+                        if let Shape::Image { scale, .. } = &mut l.shape {
+                            ui.add(
+                                Slider::new(scale, IMAGE_SCALE_RANGE)
+                                    .logarithmic(true)
+                                    .text("Scale"),
+                            );
+                            break;
+                        }
+                    }
                     ui.weak("The file is copied into %APPDATA%\\Rusticle\\images.");
                 });
             if choose {
@@ -155,16 +179,85 @@ pub fn profile_picker(app: &mut SettingsApp, ui: &mut egui::Ui) {
     });
 }
 
-/// A collapsible shape section whose header has an on/off checkbox.
-fn section(ui: &mut egui::Ui, title: &str, enabled: &mut bool, body: impl FnOnce(&mut egui::Ui)) {
-    let id = ui.make_persistent_id(title);
-    egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, *enabled)
-        .show_header(ui, |ui| {
-            ui.checkbox(enabled, egui::RichText::new(title).strong());
-        })
-        .body(|ui| {
-            ui.add_enabled_ui(*enabled, body);
-        });
+/// Points the profile's image layer at `name`, adding one (drawn first) if
+/// it has none.
+pub fn set_image(p: &mut Profile, name: &str) {
+    for l in &mut p.layers {
+        if let Shape::Image { path, .. } = &mut l.shape {
+            name.clone_into(path);
+            return;
+        }
+    }
+    p.layers.insert(
+        0,
+        Layer {
+            shape: Shape::Image {
+                path: name.to_owned(),
+                scale: 1.0,
+            },
+            ..Layer::default()
+        },
+    );
+}
+
+fn shape_label(shape: &Shape) -> &'static str {
+    match shape {
+        Shape::Cross(_) => "Cross",
+        Shape::Dot { .. } => "Dot",
+        Shape::Ring(_) => "Circle",
+        Shape::Square { .. } => "Square",
+        Shape::Brackets { .. } => "Brackets",
+        Shape::Chevrons { .. } => "Chevrons",
+        Shape::Arrows { .. } => "Arrows",
+        Shape::Image { .. } => "Image",
+    }
+}
+
+fn new_shapes() -> [Shape; 4] {
+    [
+        Shape::Cross(CrossShape::default()),
+        Shape::Dot { radius: 2 },
+        Shape::Ring(RingShape::default()),
+        Shape::Square {
+            size: 16,
+            thickness: 1,
+        },
+    ]
+}
+
+/// Size sliders for the layer's shape, then its colour and outline.
+fn layer_controls(ui: &mut egui::Ui, l: &mut Layer) {
+    match &mut l.shape {
+        Shape::Cross(c) => {
+            ui.add(Slider::new(&mut c.length, 0..=MAX_SIZE).text("Arm length"));
+            ui.add(Slider::new(&mut c.thickness, 1..=MAX_THICKNESS).text("Thickness"));
+            ui.add(Slider::new(&mut c.gap, 0..=MAX_SIZE).text("Gap"));
+            ui.horizontal(|ui| {
+                ui.label("Arms:");
+                ui.checkbox(&mut c.arms.top, "Top");
+                ui.checkbox(&mut c.arms.bottom, "Bottom");
+                ui.checkbox(&mut c.arms.left, "Left");
+                ui.checkbox(&mut c.arms.right, "Right");
+            });
+        }
+        Shape::Dot { radius } => {
+            ui.add(Slider::new(radius, 1..=MAX_SIZE).text("Radius"));
+        }
+        Shape::Ring(r) => {
+            ui.add(Slider::new(&mut r.radius, 1..=MAX_SIZE).text("Radius"));
+            ui.add(Slider::new(&mut r.thickness, 1..=MAX_THICKNESS).text("Thickness"));
+        }
+        Shape::Square { size, thickness } => {
+            ui.add(Slider::new(size, 2..=MAX_SIZE * 2).text("Size"));
+            ui.add(Slider::new(thickness, 1..=MAX_THICKNESS).text("Thickness"));
+        }
+        // New shapes get their controls in the new Designer.
+        Shape::Brackets { .. }
+        | Shape::Chevrons { .. }
+        | Shape::Arrows { .. }
+        | Shape::Image { .. } => {}
+    }
+    style(ui, &mut l.color, &mut l.opacity, &mut l.outline);
 }
 
 /// Colour, opacity and outline controls shared by every shape.

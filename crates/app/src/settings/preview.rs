@@ -101,15 +101,8 @@ impl Previews {
 
     /// Forgets a decoded PNG so a re-imported file is read again.
     pub fn forget_image(&mut self, name: &str) {
-        let profile = Profile {
-            image: rusticle_core::config::Image {
-                path: name.to_owned(),
-                ..Default::default()
-            },
-            ..Profile::default()
-        };
         self.images
-            .remove(&config_file::image_path(&self.data_dir, &profile));
+            .remove(&config_file::image_path(&self.data_dir, name));
         self.designer = None;
     }
 
@@ -142,10 +135,8 @@ impl Previews {
     }
 
     fn image_for(&mut self, profile: &Profile) -> Option<Result<RgbaImage, String>> {
-        if !profile.image.enabled {
-            return None;
-        }
-        let path = config_file::image_path(&self.data_dir, profile);
+        let (name, _) = profile.image_layer()?;
+        let path = config_file::image_path(&self.data_dir, name);
         Some(
             self.images
                 .entry(path)

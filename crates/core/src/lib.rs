@@ -11,6 +11,7 @@ pub mod edit;
 pub mod fullscreen;
 pub mod hotkeys;
 pub mod keys;
+pub mod layers;
 pub mod legacy;
 pub mod presets;
 pub mod render;

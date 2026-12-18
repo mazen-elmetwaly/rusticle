@@ -9,7 +9,8 @@ use tiny_skia::{
     Transform,
 };
 
-use crate::config::{Color, Outline, Profile};
+use crate::config::{Arms, Color, Outline, Profile};
+use crate::layers::{Layer, Shape};
 
 /// Allowed render scale (DPI scale factor).
 pub const SCALE_RANGE: std::ops::RangeInclusive<f32> = 0.5..=4.0;
@@ -122,8 +123,11 @@ pub fn decode_png(bytes: &[u8]) -> Result<RgbaImage, RenderError> {
     })
 }
 
-/// Renders `profile` at `scale` (1.0 = 100 %). `image` is the decoded custom
-/// PNG, if the profile uses one; without it the image layer is skipped.
+/// Renders `profile` at `scale` (1.0 = 100 %). `image` is the decoded PNG of
+/// the profile's first image layer; without it image layers are skipped.
+///
+/// Draw order: image layers, then every layer's outline in layer order, then
+/// every layer's fill in layer order, so no outline is drawn over a shape.
 pub fn render(
     profile: &Profile,
     scale: f32,
@@ -132,11 +136,20 @@ pub fn render(
     if !(scale.is_finite() && SCALE_RANGE.contains(&scale)) {
         return Err(RenderError::InvalidScale(scale));
     }
-    let image = image.filter(|_| profile.image.enabled);
-    let g = Geometry::new(profile, scale, image);
+    let first_image = profile
+        .layers
+        .iter()
+        .position(|l| matches!(l.shape, Shape::Image { .. }));
+    let geos: Vec<Geo> = profile
+        .layers
+        .iter()
+        .enumerate()
+        .map(|(i, l)| Geo::new(l, scale, image.filter(|_| Some(i) == first_image)))
+        .collect();
 
     // Even side, centre on a pixel corner, 2 px margin for anti-aliasing.
-    let half = g.extent(profile).ceil() as u32 + 2;
+    let extent = geos.iter().fold(0.0_f32, |acc, g| acc.max(g.extent()));
+    let half = extent.ceil() as u32 + 2;
     let size = half * 2;
     if size > MAX_BITMAP_SIDE {
         return Err(RenderError::TooLarge(size));
@@ -144,41 +157,31 @@ pub fn render(
     let mut pixmap = Pixmap::new(size, size).ok_or(RenderError::Alloc(size))?;
 
     // A cross with odd line thickness can only be crisp when centred on a
-    // pixel centre, so everything shifts by half a pixel in that case.
-    let odd_cross = profile.cross.enabled && g.cross_t as u32 % 2 == 1;
+    // pixel centre, so everything shifts by half a pixel when the first
+    // cross layer has an odd thickness.
+    let odd_cross = geos
+        .iter()
+        .find_map(|g| match g.kind {
+            Kind::Cross { t, .. } => Some(t as u32 % 2 == 1),
+            _ => None,
+        })
+        .unwrap_or(false);
     let a = half as f32 + if odd_cross { 0.5 } else { 0.0 };
     let mut canvas = Canvas {
         pixmap: &mut pixmap,
         aa: profile.antialias,
     };
 
-    if let Some(img) = image {
-        canvas.image(img, a, g.image_k);
+    for g in &geos {
+        if let Kind::Image { img, k, .. } = g.kind {
+            canvas.image(img, a, k);
+        }
     }
-    // All outlines first, so no outline is ever drawn over another shape.
-    if profile.square.enabled {
-        canvas.square(&g, a, true, profile);
+    for (g, l) in geos.iter().zip(&profile.layers) {
+        canvas.shape(g, l, a, true);
     }
-    if profile.circle.enabled {
-        canvas.circle(&g, a, true, profile);
-    }
-    if profile.cross.enabled {
-        canvas.cross(&g, a, true, profile);
-    }
-    if profile.dot.enabled {
-        canvas.dot(&g, a, true, profile);
-    }
-    if profile.square.enabled {
-        canvas.square(&g, a, false, profile);
-    }
-    if profile.circle.enabled {
-        canvas.circle(&g, a, false, profile);
-    }
-    if profile.cross.enabled {
-        canvas.cross(&g, a, false, profile);
-    }
-    if profile.dot.enabled {
-        canvas.dot(&g, a, false, profile);
+    for (g, l) in geos.iter().zip(&profile.layers) {
+        canvas.shape(g, l, a, false);
     }
 
     let mut bgra = pixmap.take();
@@ -192,22 +195,38 @@ pub fn render(
     })
 }
 
-/// Pixel sizes after scaling, rounded to whole pixels.
-struct Geometry {
-    cross_t: f32,
-    cross_g: f32,
-    cross_l: f32,
-    cross_o: f32,
-    dot_r: f32,
-    dot_o: f32,
-    circle_r: f32,
-    circle_t: f32,
-    circle_o: f32,
-    square_s: f32,
-    square_t: f32,
-    square_o: f32,
-    image_k: f32,
-    image_half: f32,
+/// One layer's pixel sizes after scaling, rounded to whole pixels.
+struct Geo<'i> {
+    kind: Kind<'i>,
+    /// Outline width in pixels (0 = no outline).
+    o: f32,
+}
+
+enum Kind<'i> {
+    Cross {
+        t: f32,
+        g: f32,
+        l: f32,
+        arms: Arms,
+    },
+    Dot {
+        r: f32,
+    },
+    Ring {
+        r: f32,
+        t: f32,
+    },
+    Square {
+        s: f32,
+        t: f32,
+    },
+    Image {
+        img: &'i RgbaImage,
+        k: f32,
+        half: f32,
+    },
+    /// Nothing to draw (an image layer without a decoded image).
+    Skip,
 }
 
 fn px(v: u32, scale: f32) -> f32 {
@@ -226,51 +245,58 @@ fn outline_px(o: &Outline, scale: f32) -> f32 {
     }
 }
 
-impl Geometry {
-    fn new(p: &Profile, s: f32, image: Option<&RgbaImage>) -> Self {
-        let image_k = p.image.scale * s;
-        let image_half = image.map_or(0.0, |i| i.width.max(i.height) as f32 * image_k / 2.0);
+impl<'i> Geo<'i> {
+    fn new(l: &Layer, s: f32, image: Option<&'i RgbaImage>) -> Self {
+        let kind = match &l.shape {
+            Shape::Cross(c) => Kind::Cross {
+                t: px_min1(c.thickness, s),
+                g: px(c.gap, s),
+                l: px(c.length, s),
+                arms: c.arms,
+            },
+            Shape::Dot { radius } => Kind::Dot {
+                r: px_min1(*radius, s),
+            },
+            Shape::Ring(r) => Kind::Ring {
+                r: px_min1(r.radius, s),
+                t: px_min1(r.thickness, s),
+            },
+            Shape::Square { size, thickness } => Kind::Square {
+                s: px_min1(*size, s),
+                t: px_min1(*thickness, s),
+            },
+            Shape::Image { scale, .. } => match image {
+                Some(img) => {
+                    let k = scale * s;
+                    Kind::Image {
+                        img,
+                        k,
+                        half: img.width.max(img.height) as f32 * k / 2.0,
+                    }
+                }
+                None => Kind::Skip,
+            },
+            // Drawn from Task 3 on.
+            Shape::Brackets { .. } | Shape::Chevrons { .. } | Shape::Arrows { .. } => Kind::Skip,
+        };
         Self {
-            cross_t: px_min1(p.cross.thickness, s),
-            cross_g: px(p.cross.gap, s),
-            cross_l: px(p.cross.length, s),
-            cross_o: outline_px(&p.cross.outline, s),
-            dot_r: px_min1(p.dot.radius, s),
-            dot_o: outline_px(&p.dot.outline, s),
-            circle_r: px_min1(p.circle.radius, s),
-            circle_t: px_min1(p.circle.thickness, s),
-            circle_o: outline_px(&p.circle.outline, s),
-            square_s: px_min1(p.square.size, s),
-            square_t: px_min1(p.square.thickness, s),
-            square_o: outline_px(&p.square.outline, s),
-            image_k,
-            image_half,
+            kind,
+            o: outline_px(&l.outline, s),
         }
     }
 
-    /// Largest distance from the centre that any enabled shape reaches.
-    /// Only enabled shapes count; an empty profile has extent 0.
-    fn extent(&self, p: &Profile) -> f32 {
+    /// Largest distance from the centre this layer reaches (0 = nothing).
+    fn extent(&self) -> f32 {
         // +1 covers the half-pixel shift and floor() snapping.
-        let cross = (self.cross_g + self.cross_l).max(self.cross_t / 2.0) + self.cross_o + 1.0;
-        let dot = self.dot_r + self.dot_o + 1.0;
-        let circle = self.circle_r + self.circle_t / 2.0 + self.circle_o + 1.0;
-        let square = self.square_s / 2.0 + self.square_o + 1.0;
-        let image = if self.image_half > 0.0 {
-            self.image_half + 1.0
-        } else {
-            0.0
-        };
-        [
-            (p.cross.enabled, cross),
-            (p.dot.enabled, dot),
-            (p.circle.enabled, circle),
-            (p.square.enabled, square),
-            (true, image),
-        ]
-        .into_iter()
-        .filter(|&(enabled, _)| enabled)
-        .fold(0.0, |acc, (_, e)| acc.max(e))
+        let o = self.o;
+        match self.kind {
+            Kind::Cross { t, g, l, .. } => (g + l).max(t / 2.0) + o + 1.0,
+            Kind::Dot { r } => r + o + 1.0,
+            Kind::Ring { r, t } => r + t / 2.0 + o + 1.0,
+            Kind::Square { s, .. } => s / 2.0 + o + 1.0,
+            Kind::Image { half, .. } if half > 0.0 => half + 1.0,
+            Kind::Image { .. } | Kind::Skip => 0.0,
+        }
     }
 }
 
@@ -290,6 +316,25 @@ fn paint(color: Color, opacity: f32, aa: bool) -> Paint<'static> {
 }
 
 impl Canvas<'_> {
+    /// Draws one layer's outline (`outline = true`) or fill.
+    fn shape(&mut self, g: &Geo, l: &Layer, a: f32, outline: bool) {
+        let (grow, paint) = if outline {
+            if g.o <= 0.0 {
+                return;
+            }
+            (g.o, paint(l.outline.color, l.opacity, self.aa))
+        } else {
+            (0.0, paint(l.color, l.opacity, self.aa))
+        };
+        match g.kind {
+            Kind::Cross { t, g, l, arms } => self.cross(a, t, g, l, arms, grow, &paint),
+            Kind::Dot { r } => self.dot(a, r + grow, &paint),
+            Kind::Ring { r, t } => self.ring(a, r, t + 2.0 * grow, &paint),
+            Kind::Square { s, t } => self.square(a, s, t, grow, &paint),
+            Kind::Image { .. } | Kind::Skip => {}
+        }
+    }
+
     fn rect(&mut self, l: f32, t: f32, r: f32, b: f32, paint: &Paint) {
         if let Some(rect) = Rect::from_ltrb(l, t, r, b) {
             self.pixmap
@@ -299,100 +344,54 @@ impl Canvas<'_> {
 
     /// Cross arms are axis-aligned rects with whole-pixel edges, mirrored
     /// around the centre `a` (2a is always a whole number).
-    fn cross(&mut self, g: &Geometry, a: f32, outline: bool, p: &Profile) {
-        let c = &p.cross;
-        if g.cross_l <= 0.0 {
+    #[allow(clippy::too_many_arguments)]
+    fn cross(&mut self, a: f32, t: f32, gap: f32, len: f32, arms: Arms, grow: f32, paint: &Paint) {
+        if len <= 0.0 {
             return;
         }
-        let (grow, paint) = if outline {
-            if g.cross_o <= 0.0 {
-                return;
-            }
-            (g.cross_o, paint(c.outline.color, c.opacity, self.aa))
-        } else {
-            (0.0, paint(c.color, c.opacity, self.aa))
-        };
-        let lo = a - g.cross_t / 2.0 - grow;
-        let hi = a + g.cross_t / 2.0 + grow;
-        let start = (a + g.cross_g).floor();
-        let (near, far) = (start - grow, start + g.cross_l + grow);
-        let (m_near, m_far) = (2.0 * a - start - g.cross_l - grow, 2.0 * a - start + grow);
-        if c.arms.right {
-            self.rect(near, lo, far, hi, &paint);
+        let lo = a - t / 2.0 - grow;
+        let hi = a + t / 2.0 + grow;
+        let start = (a + gap).floor();
+        let (near, far) = (start - grow, start + len + grow);
+        let (m_near, m_far) = (2.0 * a - start - len - grow, 2.0 * a - start + grow);
+        if arms.right {
+            self.rect(near, lo, far, hi, paint);
         }
-        if c.arms.left {
-            self.rect(m_near, lo, m_far, hi, &paint);
+        if arms.left {
+            self.rect(m_near, lo, m_far, hi, paint);
         }
-        if c.arms.bottom {
-            self.rect(lo, near, hi, far, &paint);
+        if arms.bottom {
+            self.rect(lo, near, hi, far, paint);
         }
-        if c.arms.top {
-            self.rect(lo, m_near, hi, m_far, &paint);
+        if arms.top {
+            self.rect(lo, m_near, hi, m_far, paint);
         }
     }
 
-    fn dot(&mut self, g: &Geometry, a: f32, outline: bool, p: &Profile) {
-        let d = &p.dot;
-        let (r, paint) = if outline {
-            if g.dot_o <= 0.0 {
-                return;
-            }
-            (
-                g.dot_r + g.dot_o,
-                paint(d.outline.color, d.opacity, self.aa),
-            )
-        } else {
-            (g.dot_r, paint(d.color, d.opacity, self.aa))
-        };
+    fn dot(&mut self, a: f32, r: f32, paint: &Paint) {
         if let Some(path) = PathBuilder::from_circle(a, a, r) {
-            self.pixmap.fill_path(
-                &path,
-                &paint,
-                FillRule::Winding,
-                Transform::identity(),
-                None,
-            );
+            self.pixmap
+                .fill_path(&path, paint, FillRule::Winding, Transform::identity(), None);
         }
     }
 
-    fn circle(&mut self, g: &Geometry, a: f32, outline: bool, p: &Profile) {
-        let c = &p.circle;
-        let (width, paint) = if outline {
-            if g.circle_o <= 0.0 {
-                return;
-            }
-            (
-                g.circle_t + 2.0 * g.circle_o,
-                paint(c.outline.color, c.opacity, self.aa),
-            )
-        } else {
-            (g.circle_t, paint(c.color, c.opacity, self.aa))
-        };
-        if let Some(path) = PathBuilder::from_circle(a, a, g.circle_r) {
+    fn ring(&mut self, a: f32, r: f32, width: f32, paint: &Paint) {
+        if let Some(path) = PathBuilder::from_circle(a, a, r) {
             let stroke = Stroke {
                 width,
                 ..Stroke::default()
             };
             self.pixmap
-                .stroke_path(&path, &paint, &stroke, Transform::identity(), None);
+                .stroke_path(&path, paint, &stroke, Transform::identity(), None);
         }
     }
 
     /// Square outline of side `size`, `thickness` drawn inwards.
-    fn square(&mut self, g: &Geometry, a: f32, outline: bool, p: &Profile) {
-        let s = &p.square;
-        let left = (a - g.square_s / 2.0).floor();
+    fn square(&mut self, a: f32, size: f32, t: f32, grow: f32, paint: &Paint) {
+        let left = (a - size / 2.0).floor();
         let right = 2.0 * a - left;
-        let (grow, paint) = if outline {
-            if g.square_o <= 0.0 {
-                return;
-            }
-            (g.square_o, paint(s.outline.color, s.opacity, self.aa))
-        } else {
-            (0.0, paint(s.color, s.opacity, self.aa))
-        };
         let (ol, or) = (left - grow, right + grow);
-        let (il, ir) = (left + g.square_t + grow, right - g.square_t - grow);
+        let (il, ir) = (left + t + grow, right - t - grow);
         let mut pb = PathBuilder::new();
         if let Some(outer) = Rect::from_ltrb(ol, ol, or, or) {
             pb.push_rect(outer);
@@ -403,13 +402,8 @@ impl Canvas<'_> {
             pb.push_rect(inner);
         }
         if let Some(path) = pb.finish() {
-            self.pixmap.fill_path(
-                &path,
-                &paint,
-                FillRule::EvenOdd,
-                Transform::identity(),
-                None,
-            );
+            self.pixmap
+                .fill_path(&path, paint, FillRule::EvenOdd, Transform::identity(), None);
         }
     }
 
@@ -613,7 +607,7 @@ mod tests {
         );
 
         let mut no_outline = p;
-        no_outline.cross.outline.enabled = false;
+        no_outline.layers[0].outline.enabled = false;
         let r = draw(&no_outline, 1.0);
         let c = r.width / 2;
         assert_eq!(px(&r, c + 5, c - 2), [0, 0, 0, 0]);
@@ -638,7 +632,7 @@ mod tests {
     fn opacity_is_premultiplied() {
         // Pink at 90 %. Outline and AA off so the pixel is the dot alone.
         let mut p = preset("dot_micro");
-        p.dot.outline.enabled = false;
+        p.layers[0].outline.enabled = false;
         p.antialias = false;
         let r = draw(&p, 1.0);
         let c = r.width / 2;
@@ -720,8 +714,13 @@ mod tests {
             rgba: [255, 0, 0, 255].repeat(16),
         };
         let mut p = Profile::default();
-        p.image.enabled = true;
-        p.image.path = "red.png".into();
+        p.layers.push(Layer {
+            shape: Shape::Image {
+                path: "red.png".into(),
+                scale: 1.0,
+            },
+            ..Layer::default()
+        });
         p.antialias = false;
         let r = render(&p, 1.0, Some(&img)).expect("render");
         let c = r.width / 2;

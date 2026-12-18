@@ -6,6 +6,7 @@
 use crate::config::{
     AimActionKind, AimMode, Binding, Color, Config, GameRule, HIDDEN_PROFILE, Profile,
 };
+use crate::layers::{Layer, Shape};
 use crate::presets;
 
 /// How big the crosshair is. Medium is the preset as designed.
@@ -64,29 +65,59 @@ pub fn build(look: &Look) -> Option<Profile> {
     let f = look.size.factor();
     // Lines, dots and rings never shrink to nothing; gaps may close.
     let at_least_1 = |v: &mut u32| *v = scale(*v, f).max(1);
-    let c = &mut p.cross;
-    if c.enabled {
-        at_least_1(&mut c.length);
-        at_least_1(&mut c.thickness);
-        c.gap = scale(c.gap, f);
-    }
-    if p.dot.enabled {
-        at_least_1(&mut p.dot.radius);
-    }
-    if p.circle.enabled {
-        at_least_1(&mut p.circle.radius);
-        at_least_1(&mut p.circle.thickness);
-    }
-    if p.square.enabled {
-        at_least_1(&mut p.square.size);
-        at_least_1(&mut p.square.thickness);
+    for layer in &mut p.layers {
+        match &mut layer.shape {
+            Shape::Cross(c) => {
+                at_least_1(&mut c.length);
+                at_least_1(&mut c.thickness);
+                c.gap = scale(c.gap, f);
+            }
+            Shape::Dot { radius } => at_least_1(radius),
+            Shape::Ring(r) => {
+                at_least_1(&mut r.radius);
+                at_least_1(&mut r.thickness);
+                r.segment_gap = scale(r.segment_gap, f);
+            }
+            Shape::Square { size, thickness } => {
+                at_least_1(size);
+                at_least_1(thickness);
+            }
+            Shape::Brackets {
+                size,
+                length,
+                thickness,
+            } => {
+                at_least_1(size);
+                at_least_1(length);
+                at_least_1(thickness);
+            }
+            Shape::Chevrons {
+                distance,
+                size,
+                thickness,
+            } => {
+                *distance = scale(*distance, f);
+                at_least_1(size);
+                at_least_1(thickness);
+            }
+            Shape::Arrows {
+                distance,
+                length,
+                width,
+            } => {
+                *distance = scale(*distance, f);
+                at_least_1(length);
+                at_least_1(width);
+            }
+            Shape::Image { .. } => {}
+        }
     }
     recolor(&mut p, look.color);
     Some(p)
 }
 
 fn scale(v: u32, f: f32) -> u32 {
-    // Values are at most MAX_SIZE (128), so this never overflows.
+    // Values are at most 2 * MAX_SIZE (256), so this never overflows.
     (v as f32 * f).round() as u32
 }
 
@@ -117,40 +148,32 @@ pub fn detect(p: &Profile, hint: Option<&Look>) -> Option<Look> {
 fn builds(look: &Look, p: &Profile) -> bool {
     build(look).is_some_and(|mut built| {
         built.name.clone_from(&p.name);
+        built.saved = p.saved;
         built == *p
     })
 }
 
-/// The colour every enabled shape shares, or `None` if they differ or no
-/// shape is on.
+/// The colour every coloured layer shares, or `None` if they differ or there
+/// is no coloured layer (image layers have no colour).
 pub fn shape_color(p: &Profile) -> Option<Color> {
-    let mut colors = shapes(p).filter(|s| s.0).map(|s| s.1);
+    let mut colors = coloured(p).map(|l| l.color);
     let first = colors.next()?;
     colors.all(|c| c == first).then_some(first)
 }
 
-/// Gives every enabled shape the colour `color`.
+/// Gives every coloured layer the colour `color`.
 pub fn recolor(p: &mut Profile, color: Color) {
-    for (enabled, c) in [
-        (p.cross.enabled, &mut p.cross.color),
-        (p.dot.enabled, &mut p.dot.color),
-        (p.circle.enabled, &mut p.circle.color),
-        (p.square.enabled, &mut p.square.color),
-    ] {
-        if enabled {
-            *c = color;
+    for layer in &mut p.layers {
+        if !matches!(layer.shape, Shape::Image { .. }) {
+            layer.color = color;
         }
     }
 }
 
-fn shapes(p: &Profile) -> impl Iterator<Item = (bool, Color)> {
-    [
-        (p.cross.enabled, p.cross.color),
-        (p.dot.enabled, p.dot.color),
-        (p.circle.enabled, p.circle.color),
-        (p.square.enabled, p.square.color),
-    ]
-    .into_iter()
+fn coloured(p: &Profile) -> impl Iterator<Item = &Layer> {
+    p.layers
+        .iter()
+        .filter(|l| !matches!(l.shape, Shape::Image { .. }))
 }
 
 /// What the simple page is editing: the main crosshair, or one weapon slot.
@@ -345,15 +368,29 @@ mod tests {
 
     const PINK: Color = Color::rgb(0xFF, 0x00, 0xFF);
 
+    fn dot_radius(p: &Profile) -> Option<u32> {
+        p.layers.iter().find_map(|l| match l.shape {
+            Shape::Dot { radius } => Some(radius),
+            _ => None,
+        })
+    }
+
+    fn cross(p: &Profile) -> Option<(&crate::layers::CrossShape, &Layer)> {
+        p.layers.iter().find_map(|l| match &l.shape {
+            Shape::Cross(c) => Some((c, l)),
+            _ => None,
+        })
+    }
+
     #[test]
     fn medium_is_the_preset_recoloured() {
         let built = build(&look("cross_dot", PINK, Size::Medium)).unwrap();
         let mut expected = presets::by_id("cross_dot").unwrap().profile;
-        expected.cross.color = PINK;
-        expected.dot.color = PINK;
-        assert_eq!(built.cross, expected.cross);
-        assert_eq!(built.dot, expected.dot);
-        assert!(!built.circle.enabled && !built.square.enabled);
+        for l in &mut expected.layers {
+            l.color = PINK;
+        }
+        assert_eq!(built, expected);
+        assert_eq!(built.layers.len(), 2);
     }
 
     #[test]
@@ -361,18 +398,17 @@ mod tests {
         let green = Color::rgb(0, 0xFF, 0);
         let small = build(&look("dot_classic", green, Size::Small)).unwrap();
         let big = build(&look("dot_classic", green, Size::Big)).unwrap();
-        assert_eq!(small.dot.radius, 1);
-        assert_eq!(big.dot.radius, 3);
+        assert_eq!(dot_radius(&small), Some(1));
+        assert_eq!(dot_radius(&big), Some(3));
 
         let thin_small = build(&look("cross_thin", green, Size::Small)).unwrap();
-        assert_eq!(thin_small.cross.thickness, 1);
-        assert_eq!(thin_small.cross.length, 2);
-        assert_eq!(thin_small.cross.gap, 2);
+        let (c, _) = cross(&thin_small).unwrap();
+        assert_eq!((c.thickness, c.length, c.gap), (1, 2, 2));
         let thin_big = build(&look("cross_thin", green, Size::Big)).unwrap();
-        assert_eq!(thin_big.cross.length, 6);
-        assert_eq!(thin_big.cross.thickness, 2);
+        let (c, l) = cross(&thin_big).unwrap();
+        assert_eq!((c.length, c.thickness), (6, 2));
         // Outlines are never scaled.
-        assert_eq!(thin_big.cross.outline.thickness, 1);
+        assert_eq!(l.outline.thickness, 1);
     }
 
     #[test]
@@ -417,10 +453,10 @@ mod tests {
     #[test]
     fn custom_profile_has_no_look() {
         let mut p = presets::by_id("dot_classic").unwrap().profile;
-        p.dot.radius = 7;
+        p.layers[0].shape = Shape::Dot { radius: 7 };
         assert_eq!(detect(&p, None), None);
         let mut q = presets::by_id("cross_dot").unwrap().profile;
-        q.dot.color = PINK; // two colours
+        q.layers[1].color = PINK; // two colours
         assert_eq!(detect(&q, None), None);
         assert_eq!(shape_color(&q), None);
     }
@@ -428,11 +464,11 @@ mod tests {
     #[test]
     fn recolor_keeps_shape() {
         let mut p = presets::by_id("locked_on").unwrap().profile;
-        p.circle.radius = 20;
+        let before: Vec<_> = p.layers.iter().map(|l| l.shape.clone()).collect();
         recolor(&mut p, PINK);
         assert_eq!(shape_color(&p), Some(PINK));
-        assert_eq!(p.circle.radius, 20);
-        assert_eq!(p.cross.gap, 14);
+        let after: Vec<_> = p.layers.iter().map(|l| l.shape.clone()).collect();
+        assert_eq!(after, before);
     }
 
     #[test]
@@ -489,13 +525,13 @@ mod tests {
         assert_eq!(c.default_profile, "My Crosshair");
         let main = c.target_profile(Target::Main).unwrap();
         assert_eq!(main.name, "My Crosshair");
-        assert!(main.cross.enabled);
+        assert!(cross(main).is_some());
         c.validate().unwrap();
         // Picking again replaces, it does not add a second profile.
         let n = c.profiles.len();
         c.set_target_profile(Target::Main, green_look("dot_big"));
         assert_eq!(c.profiles.len(), n);
-        assert!(c.target_profile(Target::Main).unwrap().dot.enabled);
+        assert!(dot_radius(c.target_profile(Target::Main).unwrap()).is_some());
     }
 
     #[test]
@@ -504,7 +540,7 @@ mod tests {
         c.set_target_profile(Target::Slot(4), green_look("t_shape"));
         assert_eq!(binding(&c, "4"), Some("Slot 4"));
         assert_eq!(binding(&c, "5"), Some("Classic Dot"));
-        assert!(c.target_profile(Target::Slot(5)).unwrap().dot.enabled);
+        assert!(dot_radius(c.target_profile(Target::Slot(5)).unwrap()).is_some());
         c.validate().unwrap();
     }
 

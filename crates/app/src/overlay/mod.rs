@@ -439,10 +439,8 @@ impl Overlay {
     /// Loads the profile's custom PNG, if it has one. Failure is logged and
     /// the crosshair is drawn without the image.
     fn load_image(&self, profile: &Profile) -> Option<RgbaImage> {
-        if !profile.image.enabled {
-            return None;
-        }
-        let path = config_file::image_path(&self.data_dir, profile);
+        let (name, _) = profile.image_layer()?;
+        let path = config_file::image_path(&self.data_dir, name);
         let decoded = std::fs::read(&path)
             .map_err(anyhow::Error::from)
             .and_then(|bytes| Ok(render::decode_png(&bytes)?));

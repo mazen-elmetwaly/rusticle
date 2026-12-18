@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
-use rusticle_core::config::{Config, Profile};
+use rusticle_core::config::Config;
 
 pub const CONFIG_FILE: &str = "config.toml";
 
@@ -96,9 +96,9 @@ pub fn save_atomic(path: &Path, config: &Config) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Absolute path of a profile's custom image (relative paths live in `images\`).
-pub fn image_path(data_dir: &Path, profile: &Profile) -> PathBuf {
-    let p = Path::new(&profile.image.path);
+/// Absolute path of an image layer's file (relative paths live in `images\`).
+pub fn image_path(data_dir: &Path, name: &str) -> PathBuf {
+    let p = Path::new(name);
     if p.is_absolute() {
         p.to_path_buf()
     } else {

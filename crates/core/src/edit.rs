@@ -203,7 +203,7 @@ mod tests {
         let i = c.duplicate_profile(1).expect("exists");
         assert_eq!(i, 2);
         assert_eq!(c.profiles[2].name, "Big Dot (copy)");
-        assert_eq!(c.profiles[2].dot, c.profiles[1].dot);
+        assert_eq!(c.profiles[2].layers, c.profiles[1].layers);
         assert_eq!(c.duplicate_profile(999), None);
         c.validate().expect("still valid");
     }

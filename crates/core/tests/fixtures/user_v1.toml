@@ -1,0 +1,1011 @@
+version = 1
+default_profile = "My Crosshair"
+display_mode = "overlay"
+show_crosshair = false
+hide_from_capture = false
+start_with_windows = false
+monitor = "primary"
+scale_with_dpi = true
+
+[hotkeys]
+toggle_visible = "F8"
+next_profile = "F9"
+open_settings = "F10"
+
+[aim_action]
+enabled = true
+button = "MouseRight"
+action = "switch"
+switch_to = "Micro Dot (ADS)"
+mode = "hold"
+only_in_games = true
+
+[[game_rules]]
+name = "Fortnite"
+enabled = false
+exes = ["FortniteClient-Win64-Shipping.exe"]
+track_mouse_wheel = false
+
+[[game_rules.bindings]]
+key = "1"
+profile = "Shotgun Ring"
+
+[[game_rules.bindings]]
+key = "2"
+profile = "Cross + Dot (AR)"
+
+[[game_rules.bindings]]
+key = "3"
+profile = "Thin Cross (SMG)"
+
+[[game_rules.bindings]]
+key = "4"
+profile = "Classic Dot"
+
+[[game_rules.bindings]]
+key = "5"
+profile = "Classic Dot"
+
+[[game_rules.bindings]]
+key = "F"
+profile = "__hidden__"
+
+[[profiles]]
+name = "Classic Dot"
+offset = [0, 0]
+antialias = true
+
+[profiles.cross]
+enabled = false
+length = 4
+thickness = 2
+gap = 3
+color = "#00FF00FF"
+opacity = 1.0
+
+[profiles.cross.arms]
+top = true
+bottom = true
+left = true
+right = true
+
+[profiles.cross.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.dot]
+enabled = true
+radius = 2
+color = "#FF0000FF"
+opacity = 1.0
+
+[profiles.dot.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.circle]
+enabled = false
+radius = 10
+thickness = 1
+color = "#FFFFFFFF"
+opacity = 1.0
+
+[profiles.circle.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.square]
+enabled = false
+size = 16
+thickness = 1
+color = "#B026FFFF"
+opacity = 1.0
+
+[profiles.square.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.image]
+enabled = false
+path = ""
+scale = 1.0
+
+[[profiles]]
+name = "Big Dot"
+offset = [0, 0]
+antialias = true
+
+[profiles.cross]
+enabled = false
+length = 4
+thickness = 2
+gap = 3
+color = "#00FF00FF"
+opacity = 1.0
+
+[profiles.cross.arms]
+top = true
+bottom = true
+left = true
+right = true
+
+[profiles.cross.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.dot]
+enabled = true
+radius = 3
+color = "#00FFFFFF"
+opacity = 1.0
+
+[profiles.dot.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.circle]
+enabled = false
+radius = 10
+thickness = 1
+color = "#FFFFFFFF"
+opacity = 1.0
+
+[profiles.circle.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.square]
+enabled = false
+size = 16
+thickness = 1
+color = "#B026FFFF"
+opacity = 1.0
+
+[profiles.square.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.image]
+enabled = false
+path = ""
+scale = 1.0
+
+[[profiles]]
+name = "Micro Dot (ADS)"
+offset = [0, 0]
+antialias = true
+
+[profiles.cross]
+enabled = false
+length = 4
+thickness = 2
+gap = 3
+color = "#00FF00FF"
+opacity = 1.0
+
+[profiles.cross.arms]
+top = true
+bottom = true
+left = true
+right = true
+
+[profiles.cross.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.dot]
+enabled = true
+radius = 1
+color = "#FF00FFFF"
+opacity = 0.9
+
+[profiles.dot.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.circle]
+enabled = false
+radius = 10
+thickness = 1
+color = "#FFFFFFFF"
+opacity = 1.0
+
+[profiles.circle.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.square]
+enabled = false
+size = 16
+thickness = 1
+color = "#B026FFFF"
+opacity = 1.0
+
+[profiles.square.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.image]
+enabled = false
+path = ""
+scale = 1.0
+
+[[profiles]]
+name = "Static Cross"
+offset = [0, 0]
+antialias = true
+
+[profiles.cross]
+enabled = true
+length = 6
+thickness = 2
+gap = 3
+color = "#00FF00FF"
+opacity = 1.0
+
+[profiles.cross.arms]
+top = true
+bottom = true
+left = true
+right = true
+
+[profiles.cross.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.dot]
+enabled = false
+radius = 2
+color = "#00FF00FF"
+opacity = 1.0
+
+[profiles.dot.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.circle]
+enabled = false
+radius = 10
+thickness = 1
+color = "#FFFFFFFF"
+opacity = 1.0
+
+[profiles.circle.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.square]
+enabled = false
+size = 16
+thickness = 1
+color = "#B026FFFF"
+opacity = 1.0
+
+[profiles.square.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.image]
+enabled = false
+path = ""
+scale = 1.0
+
+[[profiles]]
+name = "Thin Cross (SMG)"
+offset = [0, 0]
+antialias = true
+
+[profiles.cross]
+enabled = true
+length = 4
+thickness = 1
+gap = 3
+color = "#00FFFFFF"
+opacity = 1.0
+
+[profiles.cross.arms]
+top = true
+bottom = true
+left = true
+right = true
+
+[profiles.cross.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.dot]
+enabled = false
+radius = 2
+color = "#00FF00FF"
+opacity = 1.0
+
+[profiles.dot.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.circle]
+enabled = false
+radius = 10
+thickness = 1
+color = "#FFFFFFFF"
+opacity = 1.0
+
+[profiles.circle.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.square]
+enabled = false
+size = 16
+thickness = 1
+color = "#B026FFFF"
+opacity = 1.0
+
+[profiles.square.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.image]
+enabled = false
+path = ""
+scale = 1.0
+
+[[profiles]]
+name = "Cross + Dot (AR)"
+offset = [0, 0]
+antialias = true
+
+[profiles.cross]
+enabled = true
+length = 4
+thickness = 3
+gap = 4
+color = "#FF0000FF"
+opacity = 1.0
+
+[profiles.cross.arms]
+top = false
+bottom = true
+left = true
+right = true
+
+[profiles.cross.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.dot]
+enabled = false
+radius = 2
+color = "#2DFF00FF"
+opacity = 1.0
+
+[profiles.dot.outline]
+enabled = false
+thickness = 1
+color = "#000000FF"
+
+[profiles.circle]
+enabled = false
+radius = 10
+thickness = 1
+color = "#FFFFFFFF"
+opacity = 1.0
+
+[profiles.circle.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.square]
+enabled = false
+size = 16
+thickness = 1
+color = "#B026FFFF"
+opacity = 1.0
+
+[profiles.square.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.image]
+enabled = false
+path = ""
+scale = 1.0
+
+[[profiles]]
+name = "T-Shape"
+offset = [0, 0]
+antialias = true
+
+[profiles.cross]
+enabled = true
+length = 5
+thickness = 3
+gap = 2
+color = "#00FF6CFF"
+opacity = 1.0
+
+[profiles.cross.arms]
+top = false
+bottom = true
+left = true
+right = true
+
+[profiles.cross.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.dot]
+enabled = false
+radius = 2
+color = "#00FF00FF"
+opacity = 1.0
+
+[profiles.dot.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.circle]
+enabled = false
+radius = 10
+thickness = 1
+color = "#FFFFFFFF"
+opacity = 1.0
+
+[profiles.circle.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.square]
+enabled = false
+size = 16
+thickness = 1
+color = "#B026FFFF"
+opacity = 1.0
+
+[profiles.square.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.image]
+enabled = false
+path = ""
+scale = 1.0
+
+[[profiles]]
+name = "Button"
+offset = [0, 0]
+antialias = true
+
+[profiles.cross]
+enabled = true
+length = 3
+thickness = 1
+gap = 1
+color = "#FFFFFFFF"
+opacity = 1.0
+
+[profiles.cross.arms]
+top = true
+bottom = true
+left = true
+right = true
+
+[profiles.cross.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.dot]
+enabled = false
+radius = 2
+color = "#00FF00FF"
+opacity = 1.0
+
+[profiles.dot.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.circle]
+enabled = true
+radius = 10
+thickness = 1
+color = "#FFFFFFFF"
+opacity = 1.0
+
+[profiles.circle.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.square]
+enabled = false
+size = 16
+thickness = 1
+color = "#B026FFFF"
+opacity = 1.0
+
+[profiles.square.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.image]
+enabled = false
+path = ""
+scale = 1.0
+
+[[profiles]]
+name = "Locked On"
+offset = [0, 0]
+antialias = true
+
+[profiles.cross]
+enabled = true
+length = 4
+thickness = 2
+gap = 14
+color = "#00FFFFFF"
+opacity = 1.0
+
+[profiles.cross.arms]
+top = true
+bottom = true
+left = true
+right = true
+
+[profiles.cross.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.dot]
+enabled = true
+radius = 1
+color = "#00FFFFFF"
+opacity = 1.0
+
+[profiles.dot.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.circle]
+enabled = true
+radius = 12
+thickness = 1
+color = "#00FFFFFF"
+opacity = 1.0
+
+[profiles.circle.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.square]
+enabled = false
+size = 16
+thickness = 1
+color = "#B026FFFF"
+opacity = 1.0
+
+[profiles.square.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.image]
+enabled = false
+path = ""
+scale = 1.0
+
+[[profiles]]
+name = "Shotgun Ring"
+offset = [0, 0]
+antialias = true
+
+[profiles.cross]
+enabled = false
+length = 4
+thickness = 2
+gap = 3
+color = "#00FF00FF"
+opacity = 1.0
+
+[profiles.cross.arms]
+top = true
+bottom = true
+left = true
+right = true
+
+[profiles.cross.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.dot]
+enabled = true
+radius = 1
+color = "#FF00FFFF"
+opacity = 1.0
+
+[profiles.dot.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.circle]
+enabled = true
+radius = 14
+thickness = 2
+color = "#FF00FFFF"
+opacity = 1.0
+
+[profiles.circle.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.square]
+enabled = false
+size = 16
+thickness = 1
+color = "#B026FFFF"
+opacity = 1.0
+
+[profiles.square.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.image]
+enabled = false
+path = ""
+scale = 1.0
+
+[[profiles]]
+name = "Square"
+offset = [0, 0]
+antialias = true
+
+[profiles.cross]
+enabled = true
+length = 3
+thickness = 1
+gap = 1
+color = "#B026FFFF"
+opacity = 1.0
+
+[profiles.cross.arms]
+top = true
+bottom = true
+left = true
+right = true
+
+[profiles.cross.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.dot]
+enabled = false
+radius = 2
+color = "#00FF00FF"
+opacity = 1.0
+
+[profiles.dot.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.circle]
+enabled = false
+radius = 10
+thickness = 1
+color = "#FFFFFFFF"
+opacity = 1.0
+
+[profiles.circle.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.square]
+enabled = true
+size = 16
+thickness = 1
+color = "#B026FFFF"
+opacity = 1.0
+
+[profiles.square.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.image]
+enabled = false
+path = ""
+scale = 1.0
+
+[[profiles]]
+name = "Zero Build Bright"
+offset = [0, 0]
+antialias = true
+
+[profiles.cross]
+enabled = true
+length = 5
+thickness = 2
+gap = 2
+color = "#FF00FFFF"
+opacity = 1.0
+
+[profiles.cross.arms]
+top = true
+bottom = true
+left = true
+right = true
+
+[profiles.cross.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.dot]
+enabled = true
+radius = 1
+color = "#FF00FFFF"
+opacity = 1.0
+
+[profiles.dot.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.circle]
+enabled = false
+radius = 10
+thickness = 1
+color = "#FFFFFFFF"
+opacity = 1.0
+
+[profiles.circle.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.square]
+enabled = false
+size = 16
+thickness = 1
+color = "#B026FFFF"
+opacity = 1.0
+
+[profiles.square.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.image]
+enabled = false
+path = ""
+scale = 1.0
+
+[[profiles]]
+name = "Static Cross (2)"
+offset = [0, 0]
+antialias = true
+
+[profiles.cross]
+enabled = true
+length = 6
+thickness = 2
+gap = 3
+color = "#00FF00FF"
+opacity = 1.0
+
+[profiles.cross.arms]
+top = true
+bottom = true
+left = true
+right = true
+
+[profiles.cross.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.dot]
+enabled = false
+radius = 2
+color = "#00FF00FF"
+opacity = 1.0
+
+[profiles.dot.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.circle]
+enabled = false
+radius = 10
+thickness = 1
+color = "#FFFFFFFF"
+opacity = 1.0
+
+[profiles.circle.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.square]
+enabled = false
+size = 16
+thickness = 1
+color = "#B026FFFF"
+opacity = 1.0
+
+[profiles.square.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.image]
+enabled = false
+path = ""
+scale = 1.0
+
+[[profiles]]
+name = "Static Cross (3)"
+offset = [0, 0]
+antialias = true
+
+[profiles.cross]
+enabled = true
+length = 6
+thickness = 2
+gap = 3
+color = "#00FF00FF"
+opacity = 1.0
+
+[profiles.cross.arms]
+top = true
+bottom = true
+left = true
+right = true
+
+[profiles.cross.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.dot]
+enabled = false
+radius = 2
+color = "#00FF00FF"
+opacity = 1.0
+
+[profiles.dot.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.circle]
+enabled = false
+radius = 10
+thickness = 1
+color = "#FFFFFFFF"
+opacity = 1.0
+
+[profiles.circle.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.square]
+enabled = false
+size = 16
+thickness = 1
+color = "#B026FFFF"
+opacity = 1.0
+
+[profiles.square.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.image]
+enabled = false
+path = ""
+scale = 1.0
+
+[[profiles]]
+name = "My Crosshair"
+offset = [0, 0]
+antialias = true
+
+[profiles.cross]
+enabled = true
+length = 4
+thickness = 2
+gap = 3
+color = "#FF0000FF"
+opacity = 1.0
+
+[profiles.cross.arms]
+top = true
+bottom = true
+left = true
+right = true
+
+[profiles.cross.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.dot]
+enabled = true
+radius = 1
+color = "#FF0000FF"
+opacity = 1.0
+
+[profiles.dot.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.circle]
+enabled = false
+radius = 10
+thickness = 1
+color = "#FFFFFFFF"
+opacity = 1.0
+
+[profiles.circle.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.square]
+enabled = false
+size = 16
+thickness = 1
+color = "#B026FFFF"
+opacity = 1.0
+
+[profiles.square.outline]
+enabled = true
+thickness = 1
+color = "#000000FF"
+
+[profiles.image]
+enabled = false
+path = ""
+scale = 1.0

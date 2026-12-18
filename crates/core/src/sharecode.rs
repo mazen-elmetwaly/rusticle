@@ -8,8 +8,11 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde::{Deserialize, Serialize};
 
-use crate::config::{
-    Arms, Circle, Color, ConfigError, Cross, Dot, Image, Outline, Profile, Square,
+use crate::config::{Color, ConfigError, Profile};
+use crate::layers::Shape;
+use crate::legacy::migrate::profile_from_v1;
+use crate::legacy::model::{
+    ArmsV1, CircleV1, CrossV1, DotV1, ImageV1, OutlineV1, ProfileV1, SquareV1,
 };
 
 /// Prefix of every version-1 code.
@@ -43,13 +46,13 @@ pub enum ShareCodeError {
 
 /// Exports a profile as a share code.
 pub fn encode(profile: &Profile) -> Encoded {
-    let wire = WireProfile::from(profile);
+    let wire = WireProfile::from(&to_v1(profile));
     // Serializing plain structs, strings and numbers into a Vec cannot fail.
     let bytes = postcard::to_allocvec(&wire).unwrap_or_default();
     let packed = miniz_oxide::deflate::compress_to_vec(&bytes, 10);
     Encoded {
         code: format!("{PREFIX}{}", URL_SAFE_NO_PAD.encode(packed)),
-        image_omitted: profile.image.enabled || !profile.image.path.is_empty(),
+        image_omitted: profile.image_layer().is_some(),
     }
 }
 
@@ -74,7 +77,10 @@ pub fn decode(code: &str) -> Result<Profile, ShareCodeError> {
     if !rest.is_empty() {
         return Err(ShareCodeError::Damaged);
     }
-    let mut profile = Profile::from(wire);
+    let mut profile = Profile {
+        saved: false,
+        ..profile_from_v1(&ProfileV1::from(wire))
+    };
     profile.name = profile.name.trim().to_owned();
     if profile.name.is_empty() {
         profile.name = IMPORTED_NAME.to_owned();
@@ -126,7 +132,7 @@ fn color([r, g, b, a]: [u8; 4]) -> Color {
     Color { r, g, b, a }
 }
 
-fn wire_style(enabled: bool, c: Color, opacity: f32, o: &Outline) -> WireStyle {
+fn wire_style(enabled: bool, c: Color, opacity: f32, o: &OutlineV1) -> WireStyle {
     WireStyle {
         enabled,
         color: rgba(c),
@@ -139,16 +145,16 @@ fn wire_style(enabled: bool, c: Color, opacity: f32, o: &Outline) -> WireStyle {
     }
 }
 
-fn outline(w: &WireOutline) -> Outline {
-    Outline {
+fn outline(w: &WireOutline) -> OutlineV1 {
+    OutlineV1 {
         enabled: w.enabled,
         thickness: w.thickness,
         color: color(w.color),
     }
 }
 
-impl From<&Profile> for WireProfile {
-    fn from(p: &Profile) -> Self {
+impl From<&ProfileV1> for WireProfile {
+    fn from(p: &ProfileV1) -> Self {
         let (c, d, ci, s) = (&p.cross, &p.dot, &p.circle, &p.square);
         Self {
             name: p.name.clone(),
@@ -175,7 +181,7 @@ impl From<&Profile> for WireProfile {
     }
 }
 
-impl From<WireProfile> for Profile {
+impl From<WireProfile> for ProfileV1 {
     fn from(w: WireProfile) -> Self {
         let (cs, [length, thickness, gap], [top, bottom, left, right]) = w.cross;
         let (ds, radius) = w.dot;
@@ -185,12 +191,12 @@ impl From<WireProfile> for Profile {
             name: w.name,
             offset: w.offset,
             antialias: w.antialias,
-            cross: Cross {
+            cross: CrossV1 {
                 enabled: cs.enabled,
                 length,
                 thickness,
                 gap,
-                arms: Arms {
+                arms: ArmsV1 {
                     top,
                     bottom,
                     left,
@@ -200,14 +206,14 @@ impl From<WireProfile> for Profile {
                 opacity: cs.opacity,
                 outline: outline(&cs.outline),
             },
-            dot: Dot {
+            dot: DotV1 {
                 enabled: ds.enabled,
                 radius,
                 color: color(ds.color),
                 opacity: ds.opacity,
                 outline: outline(&ds.outline),
             },
-            circle: Circle {
+            circle: CircleV1 {
                 enabled: cis.enabled,
                 radius: c_radius,
                 thickness: c_thickness,
@@ -215,7 +221,7 @@ impl From<WireProfile> for Profile {
                 opacity: cis.opacity,
                 outline: outline(&cis.outline),
             },
-            square: Square {
+            square: SquareV1 {
                 enabled: ss.enabled,
                 size,
                 thickness: s_thickness,
@@ -224,15 +230,84 @@ impl From<WireProfile> for Profile {
                 outline: outline(&ss.outline),
             },
             // The PNG never travels (PLAN.md §4.2).
-            image: Image::default(),
+            image: ImageV1::default(),
         }
     }
+}
+
+/// Interim (until share codes v2): the first dot, cross, full ring and
+/// square layer of `p` as v1 slots. Other shapes are not exported yet.
+fn to_v1(p: &Profile) -> ProfileV1 {
+    let mut v1 = ProfileV1 {
+        name: p.name.clone(),
+        offset: p.offset,
+        antialias: p.antialias,
+        ..ProfileV1::default()
+    };
+    for l in &p.layers {
+        let o = OutlineV1 {
+            enabled: l.outline.enabled,
+            thickness: l.outline.thickness,
+            color: l.outline.color,
+        };
+        match &l.shape {
+            Shape::Cross(c) if !v1.cross.enabled => {
+                v1.cross = CrossV1 {
+                    enabled: true,
+                    length: c.length,
+                    thickness: c.thickness,
+                    gap: c.gap,
+                    arms: ArmsV1 {
+                        top: c.arms.top,
+                        bottom: c.arms.bottom,
+                        left: c.arms.left,
+                        right: c.arms.right,
+                    },
+                    color: l.color,
+                    opacity: l.opacity,
+                    outline: o,
+                };
+            }
+            Shape::Dot { radius } if !v1.dot.enabled => {
+                v1.dot = DotV1 {
+                    enabled: true,
+                    radius: *radius,
+                    color: l.color,
+                    opacity: l.opacity,
+                    outline: o,
+                };
+            }
+            Shape::Ring(r) if !v1.circle.enabled => {
+                v1.circle = CircleV1 {
+                    enabled: true,
+                    radius: r.radius,
+                    thickness: r.thickness,
+                    color: l.color,
+                    opacity: l.opacity,
+                    outline: o,
+                };
+            }
+            Shape::Square { size, thickness } if !v1.square.enabled => {
+                v1.square = SquareV1 {
+                    enabled: true,
+                    size: *size,
+                    thickness: *thickness,
+                    color: l.color,
+                    opacity: l.opacity,
+                    outline: o,
+                };
+            }
+            _ => {}
+        }
+    }
+    v1
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::{Color, Image};
+    use crate::config::Color;
+    use crate::layers::Layer;
     use crate::presets;
 
     #[test]
@@ -270,32 +345,52 @@ mod tests {
         p.name = "Mine ✓".into();
         p.offset = [-12, 40];
         p.antialias = false;
-        p.cross.color = Color {
+        // Cross + Dot (AR): layer 0 = cross, layer 1 = dot.
+        p.layers[0].color = Color {
             r: 1,
             g: 2,
             b: 3,
             a: 4,
         };
-        p.cross.arms.left = false;
-        p.dot.opacity = 0.25;
-        p.square.enabled = true;
-        p.square.outline.enabled = false;
+        if let Shape::Cross(c) = &mut p.layers[0].shape {
+            c.arms.left = false;
+        }
+        p.layers[1].opacity = 0.25;
+        p.layers.insert(
+            0,
+            Layer {
+                shape: Shape::Square {
+                    size: 16,
+                    thickness: 1,
+                },
+                outline: crate::config::Outline {
+                    enabled: false,
+                    ..Default::default()
+                },
+                ..Layer::default()
+            },
+        );
         assert_eq!(decode(&encode(&p).code), Ok(p));
     }
 
     #[test]
     fn image_is_dropped_with_a_warning() {
         let mut p = presets::all()[0].profile.clone();
-        p.image = Image {
-            enabled: true,
-            path: "secret.png".into(),
-            scale: 2.0,
-        };
+        p.layers.insert(
+            0,
+            Layer {
+                shape: Shape::Image {
+                    path: "secret.png".into(),
+                    scale: 2.0,
+                },
+                ..Layer::default()
+            },
+        );
         let encoded = encode(&p);
         assert!(encoded.image_omitted);
         let back = decode(&encoded.code).expect("decodes");
-        assert_eq!(back.image, Image::default());
-        assert_eq!(back.dot, p.dot);
+        assert_eq!(back.image_layer(), None);
+        assert_eq!(back.layers, p.layers[1..]);
     }
 
     #[test]
@@ -338,7 +433,7 @@ mod tests {
     #[test]
     fn out_of_range_values_are_rejected() {
         let mut p = presets::all()[0].profile.clone();
-        p.dot.radius = 9_999;
+        p.layers[0].shape = Shape::Dot { radius: 9_999 };
         let code = encode(&p).code;
         assert!(
             matches!(decode(&code), Err(ShareCodeError::Invalid(m)) if m.contains("dot.radius"))
