@@ -223,8 +223,9 @@ hidden mistakes.
 - Glow uses the layer's own colour; strength and radius are per layer.
 - The 8 colours are today's palette (`core::simple::PALETTE`); S / M / L use
   today's size factors. "Custom" opens egui's colour picker.
-- Picking a crosshair for a weapon slot stores a copy named
-  "Slot 1: <preset>" (as today, slots point at profiles by name).
+- Picking a crosshair for a weapon slot stores a copy named "Slot 1"
+  (… "Slot 5", "Pickaxe", "My Crosshair" for the main one), exactly as
+  today's `core::simple::Target::own_name` does.
 - Saved tiles show a delete button on hover; renaming is in the Designer.
 - Search matches name and category, case-insensitive.
 - "Animation effects" is read with `SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION)`
