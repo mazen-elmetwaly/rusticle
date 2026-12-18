@@ -60,21 +60,24 @@ pub fn status_card(ui: &mut Ui, games: &str, slots_on: bool) {
         .inner_margin(12.0)
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(
-                egui::RichText::new(games)
-                    .font(theme::body(12.5))
-                    .color(color::MUTED),
-            );
-            let (text, c) = if slots_on {
-                ("Weapon crosshairs on", color::ACCENT)
-            } else {
-                ("Weapon crosshairs off", color::TEXT)
-            };
-            ui.label(
-                egui::RichText::new(text)
-                    .font(theme::body(13.0))
-                    .strong()
-                    .color(c),
-            );
+            // Top to bottom even when the sidebar stacks it from the bottom.
+            ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                ui.label(
+                    egui::RichText::new(games)
+                        .font(theme::body(12.5))
+                        .color(color::MUTED),
+                );
+                let (text, c) = if slots_on {
+                    ("Weapon crosshairs on", color::ACCENT)
+                } else {
+                    ("Weapon crosshairs off", color::TEXT)
+                };
+                ui.label(
+                    egui::RichText::new(text)
+                        .font(theme::body(13.0))
+                        .strong()
+                        .color(c),
+                );
+            });
         });
 }

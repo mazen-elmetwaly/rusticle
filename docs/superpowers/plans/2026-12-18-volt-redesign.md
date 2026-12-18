@@ -176,8 +176,8 @@ Old files removed at the end of Task 9: `settings/{simple,designer,profiles,gene
 - `widgets::switch(ui, motion, on: &mut bool, id) -> Response`; `chip(ui, motion, label, selected) -> Response`; `button::primary(ui, label) -> Response`, `button::secondary(…)`; `tile(ui, motion, thumb: &TextureHandle, name, selected, saved: &mut bool) -> TileResponse { clicked, heart_toggled }`; `side_panel::show(ctx, motion, open: bool, add: impl FnOnce(&mut Ui))`; `color_row(ui, current: Option<Color>) -> Option<Option<Color>>`; `icons::{crosshair, designer, move_, slots, keyboard, gear, heart, search}(painter, rect, color)`.
 - `thumbs::Thumbs` — lazily renders each preset/profile with `core::render` at 2× tile size into a `TextureHandle`, cached by `(id, Look)`; evicts on config change.
 
-- [ ] **Step 1:** Build shell + widgets. No unit tests beyond Task 7 (UI is covered by the checklist), but `debug_shots` must write one BMP per `Page` (`RUSTICLE_SHOT_DIR`).
-- [ ] **Step 2:** On the PC: debug build, run with an empty `APPDATA` and `RUSTICLE_SHOT_DIR`, view the BMPs; compare with the Volt mockup. Commit `app: Volt shell and widgets`.
+- [x] **Step 1:** Build shell + widgets. No unit tests beyond Task 7 (UI is covered by the checklist), but `debug_shots` must write one BMP per `Page` (`RUSTICLE_SHOT_DIR`).
+- [x] **Step 2:** On the PC: debug build, run with an empty `APPDATA` and `RUSTICLE_SHOT_DIR`, view the BMPs; compare with the Volt mockup. Commit `app: Volt shell and widgets`.
 
 ### Task 9: Pages
 
