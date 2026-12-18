@@ -47,7 +47,7 @@ A lightweight crosshair overlay for Windows, written in Rust. Linux support come
 ### UI decision (final)
 - **The settings window is egui (eframe).** It's native, light, and fast to build in Rust. All other UI styles are cancelled.
 - The **tray icon** is only a launcher: Show/Hide crosshair, Open Settings, Quit. It is not a second settings UI.
-- **Simple first (added 2026-12-17 after user testing).** Settings opens on one simple page a 10-year-old can use: Crosshair ON/OFF, pick a preset tile, 8 colours, Small/Medium/Big, and two switches (weapon slots, small dot while aiming). Everything else is behind "More settings ›". Design: `docs/superpowers/specs/2026-12-17-simple-settings-design.md`.
+- **Volt (2026-12-18, replaces "Simple first").** The settings window is the animated "Volt" app: near-black panels with one lime accent (`#C8FF3D`), Lilita One headings (embedded, SIL OFL) and Segoe UI body, a sidebar (Crosshairs, Designer, Position & Size, Weapon slots, Keybinds, Settings). It opens on **Crosshairs**: search, category chips, a tile grid; clicking a tile previews it live and slides in a panel (colours, S/M/L, Glow, Outline, Use / Cancel). Animations snap to their end when Windows "Animation effects" is off. Still egui, no new crates. Design: `docs/superpowers/specs/2026-12-18-volt-redesign-design.md`.
 
 ---
 
@@ -74,8 +74,8 @@ README must explain the display modes from §4.6. Overlays like this are widely 
 ## 4. Features (every one can be toggled in settings)
 
 ### 4.1 Crosshair designer
-- **Shapes:** Cross (with arm length, thickness, gap, and each of the 4 arms toggleable, so T-shapes work), Dot, Circle, Square (outline, size, thickness), and any combination of them
-- **Per-shape style:** color (RGBA), opacity, outline (on/off, color, thickness)
+- **Layers (config v2):** a crosshair is a list of up to 8 layers, drawn in order. Shapes: Cross (arm length, thickness, gap, each of the 4 arms toggleable so T-shapes work, arm ends flat / pointing in / pointing out), Dot, Ring (optionally cut into up to 12 segments), Square (outline), Brackets, Chevrons, Arrows, and a custom PNG
+- **Per-layer style:** color (RGBA), opacity, outline (on/off, color, thickness), glow (radius up to 24, strength), rotation (straight or 45°)
 - **Anti-aliasing:** on/off (off gives a pixel-sharp crosshair)
 - **Custom PNG:** the user picks a file, which is copied into `%APPDATA%\Rusticle\images\` and can be scaled
 - **Offset:** X/Y pixel nudge
@@ -84,7 +84,7 @@ README must explain the display modes from §4.6. Overlays like this are widely 
 ### 4.2 Profiles
 - Named profiles: add, rename, duplicate, delete, reorder
 - **Built-in preset library:** read-only presets compiled into the binary (`core/src/presets.rs`). "Use preset" copies one into an editable profile. See §4.2.1 for the full list.
-- **Share codes:** export a profile as a short string. Format: `RUS1-` + base64url(deflate(compact bincode/postcard of the profile)). Import validates and rejects bad codes with a clear message. PNG profiles share their shape settings only, with a warning that the image itself isn't included.
+- **Share codes:** export a profile as a short string. Format: `RUS2-` + base64url(zlib(postcard of the profile's layers)); the zlib checksum catches typos. Old `RUS1-` codes (v0.1.0) still import. Import validates and rejects bad codes with a clear message. PNG profiles share their shape settings only, with a warning that the image itself isn't included.
 
 #### 4.2.1 Built-in Fortnite preset library
 
@@ -223,7 +223,7 @@ rusticle/
 │   │       ├── config.rs     # Config, Profile, Shape, GameRule, Binding + defaults + validation
 │   │       ├── presets.rs    # built-in preset library
 │   │       ├── render.rs     # render(&Profile, scale) -> premultiplied BGRA pixmap
-│   │       ├── sharecode.rs  # encode/decode RUS1- codes
+│   │       ├── sharecode.rs  # encode/decode RUS2- codes (RUS1- import)
 │   │       └── switcher.rs   # pure state machine: (input event, foreground exe) -> active profile / visible
 │   └── app/                  # rusticle.exe
 │       └── src/
@@ -280,6 +280,12 @@ rusticle/
 ---
 
 ## 8. Config (`%APPDATA%\Rusticle\config.toml`)
+
+> Since the Volt redesign the file is `version = 2`: each profile holds
+> `[[profiles.layers]]` (see §4.1) instead of the fixed cross/dot/circle/
+> square/image tables below, and Saved crosshairs carry `saved = true`. A
+> version 1 file is upgraded on first start and the original is kept once as
+> `config.v1.bak.toml`. The example below is the v1 layout.
 
 ```toml
 version = 1
@@ -438,6 +444,14 @@ Postponed by the user's decision (2026-12-18): only worth building if the Window
 - [ ] Wayland: `wlr-layer-shell` (works on wlroots compositors and KDE). GNOME doesn't support layer-shell, so document that limit.
 - [ ] Foreground-game detection is limited on Wayland, so weapon switching there may need manual hotkeys
 - ✅ Works on Steam Deck desktop mode / KDE
+
+### Phase 11: Volt redesign (2026-12-18)
+Plan: `docs/superpowers/plans/2026-12-18-volt-redesign.md`.
+- [x] Stage A: layer model, config v2 with v1 migration and backup, renderer for the new shapes and glow, `RUS2-` share codes (old crosshairs proven pixel-identical against the frozen v1 renderer)
+- [x] Stage B: 103 presets in six categories (incl. "Locked Chevron"), look rules (colour, S/M/L, glow, outline), picker with Cancel, Saved crosshairs
+- [x] Stage C: Volt theme, Lilita One, motion helpers (respect "Animation effects"), widgets, shell and the six pages
+- [x] Stage D: overlay review (no changes needed), measurements (exe 4.83 MB, overlay 2.7 MB private with a glowing crosshair and 30 Saved, 0 ms idle CPU, startup 45–120 ms), README and docs
+- ✅ Old configs and share codes keep working; every preset renders at 1× and 2×; all four checks green on Windows
 
 ---
 

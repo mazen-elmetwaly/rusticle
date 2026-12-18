@@ -205,7 +205,7 @@ Old files removed at the end of Task 9: `settings/{simple,designer,profiles,gene
 
 **Files:** `README.md` (crosshair gallery, settings screenshot `docs/settings.png` via `tools/shot_to_png.py` with the new preview box), `PLAN.md` (UI decision, §4.1 shapes, new Phase 11 with these stages ticked, §5 unchanged), `HANDOFF.md`, `crates/app/src/settings/debug_shots.rs`.
 
-- [ ] **Step 1:** On the PC (release): exe size (< 5 MB, else stop and ask: drop presets to ~100 or move the target), overlay private memory and 10 s idle CPU with a glowing preset active, startup time, settings window idle CPU.
-- [ ] **Step 2:** Update docs with the measured numbers; four commands; commit `docs: Volt redesign`.
+- [x] **Step 1:** On the PC (release): exe size (< 5 MB, else stop and ask: drop presets to ~100 or move the target), overlay private memory and 10 s idle CPU with a glowing preset active, startup time, settings window idle CPU.
+- [x] **Step 2:** Update docs with the measured numbers; four commands; commit `docs: Volt redesign`.
 
 **Final checkpoint:** user OK, then fast-forward `main` only when the user says so.

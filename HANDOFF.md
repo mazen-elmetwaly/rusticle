@@ -1,43 +1,50 @@
-# Rusticle handoff (2026-12-18, updated after planning the Volt redesign)
+# Rusticle handoff (2026-12-18, updated after building the Volt redesign)
 
 Paste this into a new chat to continue. Repo: `mazen-elmetwaly/rusticle`.
 Rules: `CLAUDE.md` + `PLAN.md` (PLAN.md is the source of truth; one phase at
 a time; fmt + clippy + test with real output; stop for the user's OK after
 each phase).
 
-## Right now: the Volt redesign (start here)
+## Right now: the Volt redesign is built (start here)
 
-- **Design approved by the user:** `docs/superpowers/specs/2026-12-18-volt-redesign-design.md`.
-- **Plan written, not started:** `docs/superpowers/plans/2026-12-18-volt-redesign.md`
-  (4 stages A–D, 11 tasks; each stage ends with fmt/clippy/test output, a
-  manual checklist and a stop for the user's OK).
-- **Waiting on the user:** pick the execution method: *Native* (Claude
-  builds every task in the session, one reviewer at the end; recommended)
-  or *Subagent-driven*. Then follow superpowers:executing-plans (Native) or
-  superpowers:subagent-driven-development, starting at Stage A, Task 1.
-- **Mockups** (private to the user, Claude Design canvas):
-  https://claude.ai/artifact/A2PxneXNdNfq1msVDrumfU — the user picked
-  board **B · Volt** (lime `#C8FF3D` on near-black) and font option **3,
-  Lilita One** for headings/buttons. Body text: Segoe UI from Windows.
-- User's wishes in their words: the old UI "looks so cheap, no animation,
-  colours bad"; wants an app like CrosshairZero / Crosshair X (sidebar,
-  categories, big tile grid) and many more crosshairs (glow, scope rings,
-  arrows, chevrons, their red-arrows + cyan-chevrons design = "Locked
-  Chevron"); animation in the **settings app only** (in-game crosshair stays
-  static, 0 % CPU); "refactor all the code, we don't want mistakes" =
-  rebuild the settings app from scratch, rework `core` test-first, review
-  (not rewrite) the overlay. They want a Fortnite-like font: Burbank is paid
-  and can't be shipped or read from game files, hence Lilita One (OFL).
-- Small calls made by Claude (in the spec): the active crosshair is always
-  kept, ♥ adds to Saved; slot profiles keep today's names ("Slot 1",
-  "Pickaxe", "My Crosshair"); layer model with config v2 + migration and a
-  `config.v1.bak.toml` backup; `RUS2-` share codes, `RUS1-` still import.
-- Biggest risk: exe is 4.87 MB, limit 5 MB. If it goes over, stop and ask.
+- **All four stages done** on `claude/pensive-noether-ik7ztg` (plan:
+  `docs/superpowers/plans/2026-12-18-volt-redesign.md`, all boxes ticked;
+  PLAN.md Phase 11). The user OK'd Stages A, B and C after trying them on
+  their PC; Stage D (docs, measurements) is waiting for their OK.
+- **Still to do before merging:**
+  1. Re-measure the overlay with the final build (opt-level "s" for the app
+     crate, commit `9fe0ac1`): the 2.7 MB / 0 ms / 45–120 ms numbers in
+     README were taken just before that change. Script used:
+     `%TEMP%\rusticle-measure.ps1` on the PC (temp `APPDATA`, config from
+     `cargo run -p rusticle-core --example measure_config`).
+  2. Replace `docs/settings.png` with a Volt screenshot (debug build,
+     `RUSTICLE_SHOT_DIR=<dir> RUSTICLE_SHOT_PICK=locked_chevron`, then
+     `tools/shot_to_png.py`; the old PNG still shows the v0.1.0 page).
+  3. One reviewer on the whole branch (the user chose "Native" execution:
+     Claude builds, one review at the end), then finishing-a-development-branch.
+     Fast-forward `main` only when the user says so.
+- **Rulings made while building (tell the user if asked):** Lilita One is
+  embedded unmodified (OFL reserves the name for unmodified copies) instead
+  of the planned subset; the app crate is size-optimised to keep the exe at
+  4.83 MB; the aim dot's crosshair is changed in the Designer; leaving the
+  Crosshairs page or closing the window mid-preview cancels the preview;
+  pure app tests also run on Linux through a scratch crate that `#[path]`-
+  includes `settings/theme.rs` and `motion.rs` (the app crate can't build on
+  Linux; full `cargo test --workspace` runs on the PC).
+- **Debug helpers:** `RUSTICLE_SHOT_DIR` (one BMP per page),
+  `RUSTICLE_SHOT_PICK=<preset id>` (open the side panel),
+  `RUSTICLE_REPAINT_LOG=1` (log why the settings window repaints).
+- **Deferred minors:** the overlay re-renders every profile on each save
+  (fine for tens of profiles, could cache unchanged ones); tile hover lift
+  is clipped by 3 px on the grid's first row; thumbnails leave image layers
+  out.
+- **Mockups:** https://claude.ai/artifact/A2PxneXNdNfq1msVDrumfU (board
+  "B · Volt", font option 3).
 
 ## Where the code is
 
-- **Working branch:** `claude/pensive-noether-ik7ztg` (pushed). Its last
-  commits add the spec and the plan (`bf55843`, `e64a850`) on top of `main`.
+- **Working branch:** `claude/pensive-noether-ik7ztg` (pushed): the spec,
+  the plan and the whole Volt redesign on top of `main`.
 - **`main` on GitHub** = `9fcf0b7` (v0.1.0 + README screenshot/comparison,
   project skills, winget schema 1.28). Push to `main` only when the user says.
 - **Tag `v0.1.0`** = `85df1bc`. Tags must be pushed from the user's PC
@@ -48,9 +55,11 @@ each phase).
 - **winget:** PR https://github.com/microsoft/winget-pkgs/pull/510557 (from
   the user's fork `mazen-elmetwaly/winget-pkgs`). The user must sign
   Microsoft's CLA when the bot asks; then bots test and a moderator merges.
-- **User's PC:** `C:\Users\mazen\OneDrive\Desktop\rusticle`, branch
-  `main` at `9fcf0b7`; it does **not** have the spec/plan commits yet (bring
-  them over the usual way: fetch, show commit id + file list, user approves).
+- **User's PC:** `C:\Users\mazen\OneDrive\Desktop\rusticle`, local test
+  branch `volt-stage-a` (fast-forwarded to the branch as work went on; its
+  `main` is untouched). Desktop shortcuts "Rusticle - Try Stage A/C.cmd"
+  build and start the release exe. Their real config is now v2, with
+  `config.v1.bak.toml` beside it.
 
 ## Phase status (PLAN.md §9)
 
@@ -61,6 +70,7 @@ each phase).
 | 8 Game Bar widget | **Deferred** (user's choice). Unverified premise: no official source says pinned widgets show over *exclusive* fullscreen. Suggested 2-minute test with the built-in Performance widget is in PLAN.md. |
 | 9 Release | **Done.** v0.1.0 published; download, hashes, `winget validate`, MSI install/run/uninstall checked on the PC. README has the settings screenshot and a features comparison. Open: winget submission, MSIX (with Phase 8). |
 | 10 Linux | **Postponed** (user: only if the Windows version gets a real following). |
+| 11 Volt redesign (added) | **Built** (Stages A–D). Waiting: final overlay re-measure, new `docs/settings.png`, whole-branch review, user OK to merge. |
 
 ## What was done in the last sessions
 
