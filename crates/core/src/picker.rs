@@ -1,0 +1,182 @@
+//! Choosing a crosshair for a target: clicking a tile previews it live,
+//! "Use this crosshair" keeps it, "Cancel" (or closing the window) puts back
+//! exactly what was there before.
+
+use crate::config::{Config, Profile};
+use crate::look::{self, Look};
+use crate::slots::Target;
+
+/// An open pick for one target. Holds what to put back on cancel.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Picker {
+    target: Target,
+    /// What the target pointed at (a profile name or `HIDDEN_PROFILE`).
+    pointer: Option<String>,
+    /// The target's own profile ("Slot 1", "My Crosshair", ...) before, if
+    /// it had one.
+    own: Option<Profile>,
+    /// Whether the Fortnite rule existed (a slot pick may add it).
+    had_rule: bool,
+    /// Kept on every preview, so a pick never moves the crosshair.
+    offset: [i32; 2],
+}
+
+impl Picker {
+    pub fn start(config: &Config, target: Target) -> Self {
+        Self {
+            target,
+            pointer: config.target_ref(target).map(str::to_owned),
+            own: config.profile(&target.own_name()).cloned(),
+            had_rule: config.fortnite_rule().is_some(),
+            offset: config.target_profile(target).map_or([0, 0], |p| p.offset),
+        }
+    }
+
+    pub fn target(&self) -> Target {
+        self.target
+    }
+
+    /// Shows `look` on the target right away (the overlay follows the saved
+    /// config).
+    pub fn preview(&self, config: &mut Config, look: &Look) {
+        if let Some(mut p) = look::build(look) {
+            p.offset = self.offset;
+            p.saved = false;
+            config.set_target_profile(self.target, p);
+        }
+    }
+
+    /// Keeps the last preview.
+    pub fn commit(self, _config: &mut Config) {}
+
+    /// Puts the target back exactly as it was when the pick started.
+    pub fn cancel(self, config: &mut Config) {
+        let name = self.target.own_name();
+        let index = config.profiles.iter().position(|p| p.name == name);
+        match (self.own, index) {
+            (Some(own), Some(i)) => config.profiles[i] = own,
+            (Some(own), None) => config.profiles.push(own),
+            (None, Some(i)) => {
+                config.profiles.remove(i);
+            }
+            (None, None) => {}
+        }
+        match (self.pointer, self.target.key()) {
+            (Some(pointer), _) => config.point_target(self.target, pointer),
+            (None, Some(key)) if self.had_rule => {
+                if let Some(rule) = config.fortnite_rule_mut_if_any() {
+                    rule.bindings.retain(|b| !b.key.eq_ignore_ascii_case(key));
+                }
+            }
+            (None, Some(_)) => config.remove_fortnite_rule(),
+            (None, None) => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::{Color, HIDDEN_PROFILE};
+    use crate::look::{self, Look};
+    use crate::presets;
+
+    fn look(id: &'static str) -> Look {
+        Look::of(id)
+    }
+
+    #[test]
+    fn preview_changes_active_profile() {
+        let mut c = presets::default_config();
+        let picker = Picker::start(&c, Target::Main);
+        picker.preview(&mut c, &look("locked_chevron"));
+        let active = c
+            .target_profile(Target::Main)
+            .unwrap_or_else(|| panic!("main"));
+        assert_eq!(active.name, "My Crosshair");
+        let want = look::build(&look("locked_chevron")).unwrap_or_else(|| panic!("build"));
+        assert_eq!(active.layers, want.layers);
+        c.validate().unwrap_or_else(|e| panic!("{e}"));
+    }
+
+    #[test]
+    fn cancel_restores_exact_original() {
+        let mut c = presets::default_config();
+        c.profiles[0].offset = [4, -2];
+        let before = c.clone();
+        let picker = Picker::start(&c, Target::Main);
+        picker.preview(&mut c, &look("dot_big"));
+        picker.preview(&mut c, &look("t_shape"));
+        picker.cancel(&mut c);
+        assert_eq!(c, before);
+    }
+
+    #[test]
+    fn picker_close_restores() {
+        // Closing the window mid-preview is a cancel, also for a slot that
+        // pointed at a shared profile and had no profile of its own yet.
+        let mut c = presets::default_config();
+        let before = c.clone();
+        let picker = Picker::start(&c, Target::Slot(2));
+        picker.preview(&mut c, &look("button"));
+        assert!(c.profile("Slot 2").is_some());
+        picker.cancel(&mut c);
+        assert_eq!(c, before);
+        assert!(c.profile("Slot 2").is_none());
+    }
+
+    #[test]
+    fn cancel_restores_a_hidden_slot() {
+        let mut c = presets::default_config();
+        assert!(c.target_hidden(Target::Pickaxe));
+        let before = c.clone();
+        let picker = Picker::start(&c, Target::Pickaxe);
+        picker.preview(&mut c, &look("dot_classic"));
+        assert!(!c.target_hidden(Target::Pickaxe));
+        picker.cancel(&mut c);
+        assert_eq!(c, before);
+    }
+
+    #[test]
+    fn commit_keeps_preview() {
+        let mut c = presets::default_config();
+        let picker = Picker::start(&c, Target::Main);
+        let pink = Look {
+            color: Some(Color::rgb(0xFF, 0, 0xFF)),
+            ..look("cross_static")
+        };
+        picker.preview(&mut c, &pink);
+        let previewed = c.clone();
+        picker.commit(&mut c);
+        assert_eq!(c, previewed);
+    }
+
+    #[test]
+    fn preview_keeps_the_targets_offset() {
+        let mut c = presets::default_config();
+        c.profiles[0].offset = [7, 3];
+        let picker = Picker::start(&c, Target::Main);
+        picker.preview(&mut c, &look("dot_big"));
+        let main = c
+            .target_profile(Target::Main)
+            .unwrap_or_else(|| panic!("main"));
+        assert_eq!(main.offset, [7, 3]);
+    }
+
+    #[test]
+    fn slot_target_points_binding() {
+        let mut c = presets::default_config();
+        let picker = Picker::start(&c, Target::Slot(3));
+        picker.preview(&mut c, &look("cross_thin"));
+        picker.commit(&mut c);
+        let rule = c.fortnite_rule().unwrap_or_else(|| panic!("rule"));
+        let b = rule
+            .bindings
+            .iter()
+            .find(|b| b.key == "3")
+            .unwrap_or_else(|| panic!("binding"));
+        assert_eq!(b.profile, "Slot 3");
+        assert_ne!(b.profile, HIDDEN_PROFILE);
+        c.validate().unwrap_or_else(|e| panic!("{e}"));
+    }
+}

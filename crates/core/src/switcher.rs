@@ -278,7 +278,7 @@ mod tests {
 
     /// The pre-simple-page defaults: Fortnite slots and the aim dot on.
     fn classic() -> Config {
-        let mut c = Config::default();
+        let mut c = crate::legacy::migrate::old_default_config();
         c.set_slots_enabled(true);
         c.set_aim_dot_enabled(true);
         c

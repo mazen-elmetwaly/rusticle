@@ -1,6 +1,6 @@
 //! The simple page: the first thing everyone sees. Pick a crosshair, a
 //! colour and a size; two switches; everything else is behind
-//! "More settings". The rules live in `rusticle_core::simple`; the look in
+//! "More settings". The rules live in `rusticle_core::look` and `slots`; the look in
 //! `theme` (Sun = picked, Go = on).
 
 use std::collections::HashMap;
@@ -9,8 +9,9 @@ use eframe::egui::{
     self, Color32, FontId, Rect, RichText, Sense, Stroke, TextureHandle, pos2, vec2,
 };
 use rusticle_core::config::{Color, Profile};
+use rusticle_core::look::{self, Look, PALETTE, Size};
 use rusticle_core::presets;
-use rusticle_core::simple::{self, Look, PALETTE, Size, Target};
+use rusticle_core::slots::Target;
 
 use super::preview;
 use super::theme::{self, GO, INK, LINE, LOBBY, LOBBY_HI, MIST, NIGHT, ON_SUN, SUN};
@@ -185,10 +186,10 @@ fn steps(app: &mut SettingsApp, ui: &mut egui::Ui, target: Target) {
     let hidden = app.config.target_hidden(target);
     let look = profile
         .as_ref()
-        .and_then(|p| simple::detect(p, app.simple.hints.get(&target)));
+        .and_then(|p| look::detect(p, app.simple.hints.get(&target)));
     let color = look
-        .map(|l| l.color)
-        .or_else(|| profile.as_ref().and_then(simple::shape_color))
+        .and_then(|l| l.color)
+        .or_else(|| profile.as_ref().and_then(look::shape_color))
         .unwrap_or(PALETTE[0].1);
     let size = look.map_or(Size::Medium, |l| l.size);
     let mut picked: Option<Look> = None;
@@ -211,9 +212,9 @@ fn steps(app: &mut SettingsApp, ui: &mut egui::Ui, target: Target) {
             }
             for preset in presets::all() {
                 let tile_look = Look {
-                    preset: preset.id,
-                    color,
+                    color: Some(color),
                     size,
+                    ..Look::of(preset.id)
                 };
                 let selected = !hidden && look.is_some_and(|l| l.preset == preset.id);
                 let tex = app.previews.look_thumbnail(&ctx, &tile_look);
@@ -274,11 +275,18 @@ fn steps(app: &mut SettingsApp, ui: &mut egui::Ui, target: Target) {
         set_look(app, target, l);
     } else if let Some(c) = recolor {
         match look {
-            Some(l) => set_look(app, target, Look { color: c, ..l }),
+            Some(l) => set_look(
+                app,
+                target,
+                Look {
+                    color: Some(c),
+                    ..l
+                },
+            ),
             // A crosshair made in "More settings": keep its shape.
             None => {
                 if let Some(mut p) = profile {
-                    simple::recolor(&mut p, c);
+                    look::recolor(&mut p, c);
                     app.config.set_target_profile(target, p);
                 }
             }
@@ -287,7 +295,7 @@ fn steps(app: &mut SettingsApp, ui: &mut egui::Ui, target: Target) {
 }
 
 fn set_look(app: &mut SettingsApp, target: Target, look: Look) {
-    if let Some(p) = simple::build(&look) {
+    if let Some(p) = look::build(&look) {
         app.config.set_target_profile(target, p);
         app.simple.hints.insert(target, look);
     }

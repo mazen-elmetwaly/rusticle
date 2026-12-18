@@ -125,6 +125,13 @@ pub fn config_from_v1(c: ConfigV1) -> Config {
     }
 }
 
+/// The v0.1.0 first-run config (12 profiles, Fortnite rule), upgraded.
+/// Tests of profile editing and switching use it as a well-known fixture.
+#[cfg(test)]
+pub(crate) fn old_default_config() -> Config {
+    config_from_v1(super::presets_v1::default_config())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -146,8 +146,8 @@ fn window_icon() -> Option<egui::IconData> {
         }
         Err(e) => log::warn!("logo not decoded: {e}"),
     }
-    let profile = presets::by_id("cross_static")?.profile;
-    let r = render::render(&profile, 2.0, None).ok()?;
+    let preset = presets::by_id("cross_static")?;
+    let r = render::render(&preset.profile, 2.0, None).ok()?;
     Some(egui::IconData {
         rgba: r.to_straight_rgba(),
         width: r.width,

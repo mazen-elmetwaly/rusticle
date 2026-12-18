@@ -13,6 +13,9 @@ use super::shapes::{Canvas, Geo, paint};
 use crate::config::Color;
 use crate::layers::Layer;
 
+/// Brightness boost of the blurred mask (see `blur_into`).
+const GAIN: f32 = 2.5;
+
 /// Largest per-pass blur radius computed at full resolution.
 const EXACT_PASS: u32 = 7;
 
@@ -87,11 +90,14 @@ fn blur_into(acc: &mut [u8], mask: &Pixmap, pass: usize, color: Color, strength:
     }
     let a = transpose(&t, h, w);
 
-    let k = strength * f32::from(color.a) / 255.0;
-    let k = (k * 256.0).round() as u32; // 0..=256 fixed point
+    // A blur spreads a thin line's coverage thin; GAIN brings the halo next
+    // to the shape back up to a visible neon (clamped, so it stays soft
+    // further out).
+    let k = GAIN * strength * f32::from(color.a) / 255.0;
+    let k = (k * 256.0).round() as u32; // fixed point, 256 = 1.0
     for y in 0..h {
         for x in 0..w {
-            let g = (u32::from(a[y * w + x]) * k) >> 8;
+            let g = ((u32::from(a[y * w + x]) * k) >> 8).min(255);
             if g > 0 {
                 let i = ((y0 + y) * size + x0 + x) * 4;
                 let src = [

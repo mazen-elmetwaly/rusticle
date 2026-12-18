@@ -174,7 +174,7 @@ mod tests {
 
     #[test]
     fn unique_name_appends_a_counter() {
-        let mut c = Config::default();
+        let mut c = crate::legacy::migrate::old_default_config();
         assert_eq!(c.unique_profile_name("Fresh"), "Fresh");
         assert_eq!(c.unique_profile_name("Classic Dot"), "Classic Dot (2)");
         let p = Profile {
@@ -187,7 +187,7 @@ mod tests {
 
     #[test]
     fn add_renames_clashes_and_empty_names() {
-        let mut c = Config::default();
+        let mut c = crate::legacy::migrate::old_default_config();
         let n = c.profiles.len();
         let i = c.add_profile(c.profiles[0].clone());
         assert_eq!(i, n);
@@ -199,7 +199,7 @@ mod tests {
 
     #[test]
     fn duplicate_inserts_after_the_original() {
-        let mut c = Config::default();
+        let mut c = crate::legacy::migrate::old_default_config();
         let i = c.duplicate_profile(1).expect("exists");
         assert_eq!(i, 2);
         assert_eq!(c.profiles[2].name, "Big Dot (copy)");
@@ -210,7 +210,7 @@ mod tests {
 
     #[test]
     fn rename_updates_every_reference() {
-        let mut c = Config::default();
+        let mut c = crate::legacy::migrate::old_default_config();
         c.aim_action.switch_to = "Shotgun Ring".into();
         c.default_profile = "Shotgun Ring".into();
         let i = index(&c, "Shotgun Ring");
@@ -224,15 +224,15 @@ mod tests {
 
     #[test]
     fn rename_to_same_name_is_a_no_op() {
-        let mut c = Config::default();
+        let mut c = crate::legacy::migrate::old_default_config();
         c.rename_profile(0, "Classic Dot")
             .expect("same name is fine");
-        assert_eq!(c, Config::default());
+        assert_eq!(c, crate::legacy::migrate::old_default_config());
     }
 
     #[test]
     fn rename_rejects_bad_names() {
-        let mut c = Config::default();
+        let mut c = crate::legacy::migrate::old_default_config();
         assert_eq!(c.rename_profile(0, "  "), Err(EditError::EmptyName));
         assert_eq!(
             c.rename_profile(0, HIDDEN_PROFILE),
@@ -247,12 +247,12 @@ mod tests {
             Err(EditError::NameTooLong)
         );
         assert_eq!(c.rename_profile(999, "Ok"), Err(EditError::NoSuchProfile));
-        assert_eq!(c, Config::default());
+        assert_eq!(c, crate::legacy::migrate::old_default_config());
     }
 
     #[test]
     fn delete_moves_references_to_the_default() {
-        let mut c = Config::default();
+        let mut c = crate::legacy::migrate::old_default_config();
         let i = index(&c, "Shotgun Ring");
         c.aim_action.switch_to = "Shotgun Ring".into();
         c.delete_profile(i).expect("delete");
@@ -264,7 +264,7 @@ mod tests {
 
     #[test]
     fn deleting_the_default_picks_the_first_remaining() {
-        let mut c = Config::default();
+        let mut c = crate::legacy::migrate::old_default_config();
         c.delete_profile(0).expect("delete default");
         assert_eq!(c.default_profile, "Big Dot");
         assert_eq!(c.game_rules[0].bindings[3].profile, "Big Dot");
@@ -273,7 +273,7 @@ mod tests {
 
     #[test]
     fn hidden_bindings_are_untouched_by_delete() {
-        let mut c = Config::default();
+        let mut c = crate::legacy::migrate::old_default_config();
         c.delete_profile(0).expect("delete");
         let f = c.game_rules[0]
             .bindings
@@ -285,7 +285,7 @@ mod tests {
 
     #[test]
     fn last_profile_cannot_be_deleted() {
-        let mut c = Config::default();
+        let mut c = crate::legacy::migrate::old_default_config();
         while c.profiles.len() > 1 {
             c.delete_profile(0).expect("delete");
         }
@@ -296,7 +296,7 @@ mod tests {
 
     #[test]
     fn move_reorders_and_clamps() {
-        let mut c = Config::default();
+        let mut c = crate::legacy::migrate::old_default_config();
         c.move_profile(0, 2);
         assert_eq!(
             &names(&c)[..3],
@@ -319,7 +319,7 @@ mod tests {
 
     #[test]
     fn uses_lists_default_aim_and_bindings() {
-        let mut c = Config::default();
+        let mut c = crate::legacy::migrate::old_default_config();
         c.aim_action.action = AimActionKind::Switch;
         c.aim_action.switch_to = "Classic Dot".into();
         c.game_rules[0].bindings.push(Binding {

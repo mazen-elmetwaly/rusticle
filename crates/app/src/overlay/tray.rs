@@ -145,10 +145,8 @@ fn app_icon() -> anyhow::Result<Icon> {
         Ok(icon) => return Ok(icon),
         Err(e) => log::warn!("app icon resource not loaded: {e}"),
     }
-    let profile = presets::by_id("cross_static")
-        .context("cross_static preset missing")?
-        .profile;
-    let rendered = render::render(&profile, 1.0, None)?;
+    let preset = presets::by_id("cross_static").context("cross_static preset missing")?;
+    let rendered = render::render(&preset.profile, 1.0, None)?;
     Icon::from_rgba(rendered.to_straight_rgba(), rendered.width, rendered.height)
         .context("tray icon image")
 }

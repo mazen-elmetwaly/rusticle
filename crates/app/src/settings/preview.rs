@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 
 use eframe::egui::{self, Color32, ColorImage, TextureHandle, TextureOptions};
 use rusticle_core::config::Profile;
+use rusticle_core::look::{self, Look};
 use rusticle_core::presets::{self, Preset};
 use rusticle_core::render::{self, Rendered, RgbaImage};
-use rusticle_core::simple::{self, Look};
 
 use crate::config_file;
 
@@ -54,7 +54,7 @@ impl Backdrop {
 pub struct Previews {
     data_dir: PathBuf,
     designer: Option<(Profile, Result<TextureHandle, String>)>,
-    thumbnails: Option<Vec<(Preset, TextureHandle)>>,
+    thumbnails: Option<Vec<(&'static Preset, TextureHandle)>>,
     /// Simple-page tiles, one per look shown so far (at most 12 x 8 x 3).
     looks: HashMap<Look, TextureHandle>,
     images: HashMap<PathBuf, Result<RgbaImage, String>>,
@@ -107,10 +107,10 @@ impl Previews {
     }
 
     /// Thumbnails of every built-in preset, rendered at 200 % on first use.
-    pub fn thumbnails(&mut self, ctx: &egui::Context) -> &[(Preset, TextureHandle)] {
+    pub fn thumbnails(&mut self, ctx: &egui::Context) -> &[(&'static Preset, TextureHandle)] {
         self.thumbnails.get_or_insert_with(|| {
             presets::all()
-                .into_iter()
+                .iter()
                 .filter_map(|p| {
                     let r = render::render(&p.profile, 2.0, None).ok()?;
                     let tex = texture(ctx, p.id, &r);
@@ -126,9 +126,9 @@ impl Previews {
         if let Some(tex) = self.looks.get(look) {
             return Some(tex.clone());
         }
-        let profile = simple::build(look)?;
+        let profile = look::build(look)?;
         let r = render::render(&profile, 3.0, None).ok()?;
-        let name = format!("look-{}-{}-{:?}", look.preset, look.color, look.size);
+        let name = format!("look-{look:?}");
         let tex = texture(ctx, &name, &r);
         self.looks.insert(*look, tex.clone());
         Some(tex)

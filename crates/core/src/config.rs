@@ -836,8 +836,8 @@ antialias = true
     #[test]
     fn profile_lookup_by_name() {
         let config = Config::default();
-        assert!(config.profile("Classic Dot").is_some());
-        assert!(config.profile("classic dot").is_none(), "names are exact");
+        assert!(config.profile("My Crosshair").is_some());
+        assert!(config.profile("my crosshair").is_none(), "names are exact");
     }
 
     #[test]

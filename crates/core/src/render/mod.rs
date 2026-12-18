@@ -233,6 +233,7 @@ mod tests {
         presets::by_id(id)
             .unwrap_or_else(|| panic!("missing preset {id}"))
             .profile
+            .clone()
     }
 
     fn draw(p: &Profile, scale: f32) -> Rendered {
