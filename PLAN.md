@@ -424,12 +424,15 @@ Claude Code: do one phase at a time. Don't start the next phase until every ✅ 
 - [x] `release.yml` builds zip + msi on a `v*` tag (tag must match Cargo.toml) and attaches them, the checksums and the winget manifests to a **draft** GitHub Release. CI also builds the packages on every PR.
 - [x] README: features, preset gallery (rendered by `cargo run -p rusticle-core --example preset_gallery`), install options, display modes + Fullscreen Checker, safety section from §3, performance table
   - [x] Settings-window screenshot (`docs/settings.png`, fresh config; debug build with `RUSTICLE_SHOT_DIR`, then `tools/shot_to_png.py`)
-  - Still to do: the comparison with other crosshair apps (needs measuring on Windows).
+  - [x] Comparison with other crosshair apps (features only, from their own pages; no side-by-side measuring)
 - [x] Exe version info (name, version, description) generated from Cargo.toml by `build.rs`
+- [x] **v0.1.0 published** (2026-12-18). Downloaded from the release on the user's PC: hashes match `SHA256SUMS.txt`, `winget validate` passes, the MSI installs silently without admin, runs (2.3 MB private, 0 ms CPU over 10 s idle) and uninstalls cleanly (settings kept).
+- [ ] Submit v0.1.0 to `microsoft/winget-pkgs` (manifests validated; see `packaging/winget/README.md`)
 - Note: unsigned exes trigger SmartScreen warnings. Look into free code signing for open source (e.g. SignPath Foundation).
 - ✅ A fresh Windows VM can install from every method; the performance numbers are recorded
 
-### Phase 10: Linux (after Windows is done)
+### Phase 10: Linux (postponed)
+Postponed by the user's decision (2026-12-18): only worth building if the Windows version gets a real following.
 - [ ] Keep `core` unchanged; add a `platform` trait in `app` (window, input, foreground, tray)
 - [ ] X11 first: override-redirect ARGB window + XShape input passthrough; input through XInput2 raw events (read-only)
 - [ ] Wayland: `wlr-layer-shell` (works on wlroots compositors and KDE). GNOME doesn't support layer-shell, so document that limit.

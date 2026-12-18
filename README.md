@@ -139,7 +139,22 @@ Why it's light: the crosshair is drawn once into a small bitmap and shown with
 a layered window, so there's no render loop. The settings window (egui) is a
 separate process that only runs while it's open.
 
-A comparison with other crosshair apps is still to be measured.
+## Compared with other crosshair apps
+
+From each app's own store or project page, December 2026. Prices change;
+check the store.
+
+| | Rusticle | [Crosshair X](https://store.steampowered.com/app/1366800) | [HudSight](https://store.steampowered.com/app/1477830) | [CrossOver](https://github.com/lacymorrow/crossover) |
+|---|---|---|---|---|
+| Price | Free | Paid (Steam) | Paid (Steam) | Free |
+| Source code | Open source (MIT) | Closed | Closed | Source-available ([FSL-1.1](https://github.com/lacymorrow/crossover/blob/master/LICENSE), becomes MIT two years after each release) |
+| Built with | Rust, plain Win32 window | — | — | Electron (a bundled web browser) |
+| True exclusive fullscreen | No (borderless and Windows' fullscreen optimizations only) | Yes, through an Xbox Game Bar widget | Yes, through game hooks, a Game Bar widget or its own "Real Overlay" mode | — |
+| Hooks into the game | Never | Not stated | Optional (its hook mode) | Not stated |
+| Different crosshair per weapon key | Yes (Fortnite, built in) | — | — | — |
+
+"—" means the page doesn't say. Rusticle's memory and CPU numbers are in the
+table above; the others haven't been measured side by side.
 
 ## Building from source
 
