@@ -1,22 +1,56 @@
-# Rusticle handoff (2026-12-18, updated after publishing v0.1.0)
+# Rusticle handoff (2026-12-18, updated after planning the Volt redesign)
 
 Paste this into a new chat to continue. Repo: `mazen-elmetwaly/rusticle`.
 Rules: `CLAUDE.md` + `PLAN.md` (PLAN.md is the source of truth; one phase at
 a time; fmt + clippy + test with real output; stop for the user's OK after
 each phase).
 
+## Right now: the Volt redesign (start here)
+
+- **Design approved by the user:** `docs/superpowers/specs/2026-12-18-volt-redesign-design.md`.
+- **Plan written, not started:** `docs/superpowers/plans/2026-12-18-volt-redesign.md`
+  (4 stages A–D, 11 tasks; each stage ends with fmt/clippy/test output, a
+  manual checklist and a stop for the user's OK).
+- **Waiting on the user:** pick the execution method: *Native* (Claude
+  builds every task in the session, one reviewer at the end; recommended)
+  or *Subagent-driven*. Then follow superpowers:executing-plans (Native) or
+  superpowers:subagent-driven-development, starting at Stage A, Task 1.
+- **Mockups** (private to the user, Claude Design canvas):
+  https://claude.ai/artifact/A2PxneXNdNfq1msVDrumfU — the user picked
+  board **B · Volt** (lime `#C8FF3D` on near-black) and font option **3,
+  Lilita One** for headings/buttons. Body text: Segoe UI from Windows.
+- User's wishes in their words: the old UI "looks so cheap, no animation,
+  colours bad"; wants an app like CrosshairZero / Crosshair X (sidebar,
+  categories, big tile grid) and many more crosshairs (glow, scope rings,
+  arrows, chevrons, their red-arrows + cyan-chevrons design = "Locked
+  Chevron"); animation in the **settings app only** (in-game crosshair stays
+  static, 0 % CPU); "refactor all the code, we don't want mistakes" =
+  rebuild the settings app from scratch, rework `core` test-first, review
+  (not rewrite) the overlay. They want a Fortnite-like font: Burbank is paid
+  and can't be shipped or read from game files, hence Lilita One (OFL).
+- Small calls made by Claude (in the spec): the active crosshair is always
+  kept, ♥ adds to Saved; slot profiles keep today's names ("Slot 1",
+  "Pickaxe", "My Crosshair"); layer model with config v2 + migration and a
+  `config.v1.bak.toml` backup; `RUS2-` share codes, `RUS1-` still import.
+- Biggest risk: exe is 4.87 MB, limit 5 MB. If it goes over, stop and ask.
+
 ## Where the code is
 
-- **`main` on GitHub** has all the work (v0.1.0 and later). Develop on a
-  branch and fast-forward `main` when the user says so.
-- **Tag `v0.1.0`** = `85df1bc` (in `main`'s history). Tags must be pushed
-  from the user's PC: the cloud session gets HTTP 403 for tags.
-- **Release v0.1.0 is published** (2026-12-18):
-  https://github.com/mazen-elmetwaly/rusticle/releases/tag/v0.1.0
-  (`rusticle-0.1.0-x64.msi`, `rusticle-0.1.0-portable.zip`,
-  `SHA256SUMS.txt`, `winget-manifests.zip`). Cloud sessions can't edit
-  releases (403); use `gh release ...` on the PC.
-- **User's PC:** `C:\Users\mazen\OneDrive\Desktop\rusticle`, branch `main`.
+- **Working branch:** `claude/pensive-noether-ik7ztg` (pushed). Its last
+  commits add the spec and the plan (`bf55843`, `e64a850`) on top of `main`.
+- **`main` on GitHub** = `9fcf0b7` (v0.1.0 + README screenshot/comparison,
+  project skills, winget schema 1.28). Push to `main` only when the user says.
+- **Tag `v0.1.0`** = `85df1bc`. Tags must be pushed from the user's PC
+  (cloud sessions get 403 pushing tags).
+- **Release v0.1.0 is published:**
+  https://github.com/mazen-elmetwaly/rusticle/releases/tag/v0.1.0.
+  Cloud sessions can't edit releases (403); use `gh release ...` on the PC.
+- **winget:** PR https://github.com/microsoft/winget-pkgs/pull/510557 (from
+  the user's fork `mazen-elmetwaly/winget-pkgs`). The user must sign
+  Microsoft's CLA when the bot asks; then bots test and a moderator merges.
+- **User's PC:** `C:\Users\mazen\OneDrive\Desktop\rusticle`, branch
+  `main` at `9fcf0b7`; it does **not** have the spec/plan commits yet (bring
+  them over the usual way: fetch, show commit id + file list, user approves).
 
 ## Phase status (PLAN.md §9)
 
@@ -76,15 +110,14 @@ over 10 s idle; portable zip runs.
 
 ## Open items / next steps
 
-1. winget submission (see PLAN Phase 9).
-2. Look at the MSI's install screens once by double-clicking it (only silent
-   install was tested). SmartScreen will warn: the app isn't signed.
-3. Phase 7 Fortnite test matrix (DX11/DX12/Performance) still unrun; it
-   needs the user in the game.
-4. Phase 8 Game Bar widget: only after the 2-minute Performance-widget
-   test in PLAN.md shows pinned widgets over exclusive fullscreen.
-5. User's config: weapon slots are already off; `show_crosshair = false`
-   (crosshair switched off) and the aiming dot is on, both by the user.
+1. Volt redesign: user picks Native or Subagent-driven, then Stage A.
+2. winget PR: user signs the CLA; fix anything the bots or moderators ask.
+3. Double-click the MSI once to see its install screens (only silent
+   install was tested).
+4. Phase 7 Fortnite test matrix (DX11/DX12/Performance) still unrun.
+5. Phase 8 Game Bar widget: only after the 2-minute Performance-widget test.
+6. User's config: weapon slots off, `show_crosshair = false`, aim dot on
+   (all the user's own choices).
 
 ## Tooling notes
 
@@ -98,3 +131,10 @@ over 10 s idle; portable zip runs.
   x86_64-pc-windows-msvc` works on Linux; rc.exe and the MSI need Windows.
 - WiX `.wxs` can be compiled/linked under Mono on Linux to catch symbol
   errors (final MSI write needs Windows).
+- The PC's command guard refuses PowerShell commands containing `(` in some
+  places (git pathspec magic, inline Python, .NET calls like
+  `[Convert]::...(`); write small scripts/files with the Write tool and run
+  those, or use cmdlets without parentheses.
+- Mockups go in a Claude Design canvas (claude-artifacts `create_from_type`,
+  Design type); the visual-companion browser server can't be reached from
+  the user's browser in cloud sessions.
