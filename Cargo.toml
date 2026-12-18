@@ -25,110 +25,112 @@ panic = "abort"
 strip = true
 debug = false
 
-# Settings-only GUI crates (egui and friends): optimize for size. The settings
-# window is light work, and this keeps the exe under 5 MB (PLAN.md §1). The
+# Settings-only GUI crates (egui and friends): optimize for size ("z"). The
+# settings window is light work, and this keeps the exe under 5 MB (PLAN.md §1)
+# with the C runtime linked in (.cargo/config.toml): 4.61 MB, where "s" gave
+# 5.02 MB. The worst-case glow test still passes in release. The
 # overlay's code (windows, tiny-skia, tray) stays at opt-level 3.
 [profile.release.package.eframe]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package.egui]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package.epaint]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package.emath]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package.ecolor]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package.egui_glow]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package."egui-winit"]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package.winit]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package.glow]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package.glutin]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package."glutin-winit"]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package.glutin_wgl_sys]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package.glutin_egl_sys]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package.vello_cpu]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package.vello_common]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package.skrifa]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package."read-fonts"]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package.harfrust]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package."font-types"]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package.peniko]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package.kurbo]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package.color]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package.arboard]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package."clipboard-win"]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package.image]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package.accesskit]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package.guillotiere]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package.euclid]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package.moxcms]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package.pxfm]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package.fearless_simd]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package.smol_str]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package."keyboard-types"]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package.polycool]
-opt-level = "s"
+opt-level = "z"
 
 # Load-time only (config parsing, PNG decoding, share codes): size over speed.
 [profile.release.package.toml]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package.toml_parser]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package.toml_writer]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package.toml_datetime]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package.winnow]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package.serde_spanned]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package.png]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package.fdeflate]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package.miniz_oxide]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package.postcard]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package.base64]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package.flate2]
-opt-level = "s"
+opt-level = "z"
 [profile.release.package.crc32fast]
-opt-level = "s"
+opt-level = "z"
 # The app crate: the settings pages are most of its code, and the overlay
 # part is a few Win32 calls per event (no loop), so size wins here too.
 [profile.release.package.rusticle]
-opt-level = "s"
+opt-level = "z"
 # core: config, presets, share codes and the renderer, which runs only at
 # startup and on reload (a few small bitmaps), never per frame.
 [profile.release.package.rusticle-core]
-opt-level = "s"
+opt-level = "z"

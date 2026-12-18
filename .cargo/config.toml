@@ -1,0 +1,5 @@
+# Link the C runtime into rusticle.exe, so it starts on a clean Windows
+# without the Visual C++ Redistributable (winget's validation machines have
+# none: v0.1.0 failed there with Validation-Executable-Error).
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
